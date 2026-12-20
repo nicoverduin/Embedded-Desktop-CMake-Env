@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""
+@file       InstallEnv.py
+@brief      Installer & updater for the Embedded & Desktop CMake Development Environment
+@author     Nico Verduin
+@version    2.0
+@date       2026-12-17
+@license    MIT
+"""
+
+import os
+import sys
+import json
+import shutil
+import pathlib
+import logging
+import subprocess
+import urllib.request
+import ssl
+import re
+
+# ==============================================================================
+# CONFIGURATION
+# ==============================================================================
+
+HTTPS = "https://"
+
+HOST_7ZIP      = ".".join(["www", "7-zip", "org"])
+HOST_GITHUB    = ".".join(["github", "com"])
+HOST_GH_API    = ".".join(["api", "github", "com"])
+HOST_MCHP_WW1  = ".".join(["ww1", "microchip", "com"])
+HOST_MCHP_PACK = ".".join(["packs", "download", "microchip", "com"])
+
+ENGINE_REPO_URL = HTTPS + "/".join([HOST_GITHUB, "nicoverduin", "DesktopApps_Engine.git"])
+
+FALLBACK_URLS = {
+    "7ZIP":    HTTPS + "/".join([HOST_7ZIP, "a", "7z2606-x64.exe"]),
+    "GIT":     HTTPS + "/".join([HOST_GITHUB, "git-for-windows", "git", "releases", "download", "v2.52.0.windows.1", "Git-2.52.0-64-bit.exe"]),
+    "CMAKE":   HTTPS + "/".join([HOST_GITHUB, "Kitware", "CMake", "releases", "download", "v4.2.1", "cmake-4.2.1-windows-x86_64.msi"]),
+    "AVR_GCC": HTTPS + "/".join([HOST_MCHP_WW1, "downloads", "aemDocuments", "documents", "DEV", "ProductDocuments", "SoftwareTools", "avr8-gnu-toolchain-3.7.0.1796-win32.any.x86_64.zip"]),
+    "AVRDUDE": HTTPS + "/".join([HOST_GITHUB, "avrdudes", "avrdude", "releases", "download", "v8.1", "avrdude-v8.1-windows-x64.zip"]),
+    "MINGW64": HTTPS + "/".join([HOST_GITHUB, "niXman", "mingw-builds-binaries", "releases", "download", "14.2.0-rt_v12-rev2", "x86_64-14.2.0-release-win32-seh-msvcrt-rt_v12-rev2.7z"]),
+    "ATTINY":  HTTPS + "/".join([HOST_MCHP_PACK, "Microchip.ATtiny_DFP.3.1.260.atpack"])
+}
+
+
+
+KNOWN_PATHS = {
+    "7ZIP":  [r"C:\Program Files\7-Zip\7z.exe", r"C:\Program Files (x86)\7-Zip\7z.exe"],
+    "GIT":   [r"C:\Program Files\Git\cmd\git.exe", r"C:\Program Files (x86)\Git\cmd\git.exe"],
+    "CMAKE": [r"C:\Program Files\CMake\bin\cmake.exe", r"C:\Program Files (x86)\CMake\bin\cmake.exe"]
+}
+
+# ==============================================================================
+# LOGGING & ENVIRONMENT SETUP
+# ==============================================================================
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S',
+    handlers=[
+        logging.FileHandler("Install.log", mode='w', encoding='utf-8'),
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+logger = logging.getLogger(__name__)
+ssl._create_default_https_context = ssl._create_unverified_context
+
+if getattr(sys, 'frozen', False):
+    ROOT_DIR = pathlib.Path(sys.executable).resolve().parent
+else:
+    ROOT_DIR = pathlib.Path(__file__).resolve().parent
+
+
+# ==============================================================================
+# HELPER FUNCTIONS FOR DOWNLOADS & VERSION LOOKUPS
+# ==============================================================================
+def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) -> str:
+    """Queries the GitHub Releases API to find the latest asset URL matching regex_pattern."""
+
+    api_url = HTTPS + "/".join([HOST_GH_API, "repos", repo, "releases", "latest"])
+
+
+    try:
+        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.0'})
+        with urllib.request.urlopen(req, timeout=10) as response:
+            data = json.loads(response.read().decode('utf-8'))
+            for asset in data.get("assets", []):
+                name = asset.get("name", "")
+                if re.search(regex_pattern, name, re.IGNORECASE):
+                    logger.info(f"Found latest GitHub release for {repo}: {name}")
+                    return asset["browser_download_url"]
+    except Exception as e:
+        logger.warning(f"GitHub API lookup failed for {repo} ({e}); using fallback URL.")
+    return FALLBACK_URLS[fallback_key]
+
+
+def get_latest_attiny_pack() -> str:
+    """Scrapes the Microchip packs repository index for the latest ATtiny_DFP .atpack."""
+    index_url = HTTPS + HOST_MCHP_PACK + "/"
+
+    try:
+        req = urllib.request.Request(index_url, headers={'User-Agent': 'DevEnv-Installer/2.0'})
+        with urllib.request.urlopen(req, timeout=10) as response:
+            html = response.read().decode('utf-8', errors='ignore')
+            matches = re.findall(r'Microchip\.ATtiny_DFP\.(\d+\.\d+\.\d+)\.atpack', html)
+            if matches:
+                latest_ver = sorted(set(matches), key=lambda s: list(map(int, s.split('.'))))[-1]
+                filename = f"Microchip.ATtiny_DFP.{latest_ver}.atpack"
+                logger.info(f"Found latest Microchip ATtiny DFP: {filename}")
+                return index_url + filename
+    except Exception as e:
+        logger.warning(f"Microchip pack lookup failed ({e}); using fallback URL.")
+    return FALLBACK_URLS["ATTINY"]
+
+
+def download_file(url: str, dest_path: pathlib.Path) -> bool:
+    """Downloads a file from url to dest_path and logs file size."""
+    logger.info(f"Downloading: {url}")
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'DevEnv-Installer/2.0'})
+        with urllib.request.urlopen(req, timeout=60) as response, open(dest_path, 'wb') as out_file:
+            shutil.copyfileobj(response, out_file)
+        size_mb = dest_path.stat().st_size / (1024 * 1024)
+        logger.info(f"Saved: {dest_path.name} ({size_mb:.1f} MB)")
+        return True
+    except Exception as e:
+        logger.error(f"Download failed for {url}: {e}")
+        return False
+
+
+def find_executable(exe_name: str, key: str) -> str:
+    """Locates an executable in system PATH first, then checks known default directories."""
+    found = shutil.which(exe_name)
+    if found:
+        return found
+    for path in KNOWN_PATHS.get(key, []):
+        if os.path.exists(path):
+            return path
+    return ""
+
+
+# ==============================================================================
+# STEP 1: PREREQUISITES (7-ZIP, GIT, CMAKE)
+# ==============================================================================
+def ensure_prerequisites() -> str:
+    """Ensures 7-Zip, Git, and CMake are installed on the host machine."""
+    logger.info("=== STEP 1: Checking prerequisites (7-Zip, Git, CMake) ===")
+
+    # 1. 7-Zip
+    z7_path = find_executable("7z.exe", "7ZIP")
+    if not z7_path:
+        logger.info("7-Zip not found. Downloading and installing silently...")
+        installer = ROOT_DIR / "7z_installer.exe"
+        if download_file(FALLBACK_URLS["7ZIP"], installer):
+            subprocess.run([str(installer), "/S", r"/D=C:\Program Files\7-Zip"], check=True)
+            installer.unlink(missing_ok=True)
+            z7_path = find_executable("7z.exe", "7ZIP")
+
+    # 2. Git for Windows
+    git_path = find_executable("git.exe", "GIT")
+    if not git_path:
+        logger.info("Git not found. Downloading and installing silently...")
+        git_url = get_latest_github_asset("git-for-windows/git", r"Git-.*-64-bit\.exe$", "GIT")
+        installer = ROOT_DIR / "git_installer.exe"
+        if download_file(git_url, installer):
+            subprocess.run([str(installer), "/VERYSILENT", "/NORESTART"], check=True)
+            installer.unlink(missing_ok=True)
+            git_path = find_executable("git.exe", "GIT")
+
+    # 3. CMake
+    cmake_path = find_executable("cmake.exe", "CMAKE")
+    if not cmake_path:
+        logger.info("CMake not found. Downloading and installing silently...")
+        cmake_url = get_latest_github_asset("Kitware/CMake", r"cmake-.*-windows-x86_64\.msi$", "CMAKE")
+        installer = ROOT_DIR / "cmake_installer.msi"
+        if download_file(cmake_url, installer):
+            subprocess.run(
+                ["msiexec", "/i", str(installer), "ADD_CMAKE_TO_PATH=System", "/qn", "/norestart"],
+                check=True
+            )
+            installer.unlink(missing_ok=True)
+            cmake_path = find_executable("cmake.exe", "CMAKE")
+
+    if not all([z7_path, git_path, cmake_path]):
+        logger.error("One or more prerequisites failed to install. Aborting.")
+        sys.exit(1)
+
+    logger.info(f"7-Zip : {z7_path}")
+    logger.info(f"Git   : {git_path}")
+    logger.info(f"CMake : {cmake_path}")
+    return z7_path
+# ==============================================================================
+# STEP 2: TOOLCHAINS, TOOLS & DEVICE PACKS
+# ==============================================================================
+def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_update: bool):
+    """
+    Downloads an archive and extracts it into a generic folder name (without version numbers).
+    If the archive wraps its files inside a single root subfolder, its contents are hoisted up.
+    """
+    target_dir = ROOT_DIR / target_folder_name
+
+    if target_dir.exists():
+        if not force_update:
+            logger.info(f"Directory '{target_folder_name}' already exists. Skipping (select Update to overwrite).")
+            return
+        logger.info(f"Update mode: removing existing '{target_folder_name}' directory...")
+        shutil.rmtree(target_dir)
+
+    archive_name = url.split("/")[-1]
+    if archive_name.endswith(".atpack"):
+        archive_name += ".zip"
+    archive_path = ROOT_DIR / archive_name
+
+    if not download_file(url, archive_path):
+        return
+
+    temp_extract_dir = ROOT_DIR / f"_temp_{target_folder_name}"
+    if temp_extract_dir.exists():
+        shutil.rmtree(temp_extract_dir)
+
+    logger.info(f"Extracting {archive_name} into '{target_folder_name}'...")
+    subprocess.run(
+        [z7_path, "x", str(archive_path), f"-o{temp_extract_dir}", "-y"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+        check=True
+    )
+
+    # Hoist contents if the archive contains a single top-level directory
+    extracted_items = list(temp_extract_dir.iterdir())
+    if len(extracted_items) == 1 and extracted_items[0].is_dir():
+        shutil.move(str(extracted_items[0]), str(target_dir))
+        temp_extract_dir.rmdir()
+    else:
+        shutil.move(str(temp_extract_dir), str(target_dir))
+
+    archive_path.unlink(missing_ok=True)
+    logger.info(f"Successfully installed '{target_folder_name}'.")
+
+
+# ==============================================================================
+# STEP 3: CENTRAL CMAKE ENGINE & VS CODE CONFIGURATION
+# ==============================================================================
+def setup_engine_and_vscode(git_path: str):
+    """Updates the CMake engine repository and generates VS Code CMake Kits & settings."""
+    logger.info("=== STEP 3: Configuring CMake Engine & VS Code ===")
+
+    # 1. Preserve user's active projects list if it already exists
+    active_projects_file = ROOT_DIR / "cmakefiles" / "projects_active.cmake"
+    backup_active = None
+    if active_projects_file.exists():
+        backup_active = active_projects_file.read_text(encoding='utf-8')
+
+    # 2. Pull updates if this directory is already a Git repository
+    if (ROOT_DIR / ".git").exists():
+        logger.info("Pulling latest CMake engine files from Git...")
+        subprocess.run([git_path, "pull"], cwd=str(ROOT_DIR))
+    else:
+        logger.info(f"Not a Git working copy yet. Ensure CMake files from {ENGINE_REPO_URL} are present.")
+
+    # 3. Restore projects_active.cmake so user projects remain intact
+    if backup_active is not None:
+        active_projects_file.write_text(backup_active, encoding='utf-8')
+        logger.info("Restored user's existing 'projects_active.cmake'.")
+
+    # 4. Generate workspace-local .vscode/cmake-kits.json
+    vscode_dir = ROOT_DIR / ".vscode"
+    vscode_dir.mkdir(exist_ok=True)
+
+    kits_data = [
+        {
+            "name": "Windows Desktop & Console (MinGW64)",
+            "compilers": {
+                "C": "${workspaceFolder}/mingw64/bin/gcc.exe",
+                "CXX": "${workspaceFolder}/mingw64/bin/g++.exe"
+            },
+            "cmakeSettings": {
+                "ACTIEF_PLATFORM": "CONSOLE"
+            },
+            "isTrusted": True,
+            "preferredGenerator": {
+                "name": "MinGW Makefiles"
+            }
+        },
+        {
+            "name": "AVR Microcontrollers (avr-gcc)",
+            "compilers": {
+                "C": "${workspaceFolder}/avr-gcc/bin/avr-gcc.exe",
+                "CXX": "${workspaceFolder}/avr-gcc/bin/avr-g++.exe"
+            },
+            "cmakeSettings": {
+                "ACTIEF_PLATFORM": "AVR"
+            },
+            "isTrusted": True,
+            "preferredGenerator": {
+                "name": "MinGW Makefiles"
+            }
+        }
+    ]
+
+    kits_file = vscode_dir / "cmake-kits.json"
+    kits_file.write_text(json.dumps(kits_data, indent=2), encoding='utf-8')
+    logger.info(f"Generated VS Code CMake Kits: {kits_file}")
+
+    # 5. Update .vscode/settings.json (default terminal to Command Prompt)
+    settings_file = vscode_dir / "settings.json"
+    settings_data = {}
+    if settings_file.exists():
+        try:
+            settings_data = json.loads(settings_file.read_text(encoding='utf-8'))
+        except Exception:
+            pass
+
+    settings_data["terminal.integrated.defaultProfile.windows"] = "Command Prompt"
+    settings_data["cmake.buildDirectory"] = "${workspaceFolder}/_build"
+    settings_file.write_text(json.dumps(settings_data, indent=2), encoding='utf-8')
+    logger.info(f"Updated VS Code settings: {settings_file}")
+
+
+# ==============================================================================
+# MAIN ENTRY POINT
+# ==============================================================================
+def main():
+
+    #     # Hoist contents if the archive contains a single top-level directory
+    # extracted_items = list(temp_extract_dir.iterdir())
+    # if len(extracted_items) == 1 and extracted_items[0].is_dir():
+    #     shutil.move(str(extracted_items[0]), str(target_dir))
+    # else:
+    #     shutil.move(str(temp_extract_dir), str(target_dir))
+
+    # # Zorg dat een eventueel overgebleven _temp map altijd wordt verwijderd
+    # if temp_extract_dir.exists():
+    #     shutil.rmtree(temp_extract_dir)
+
+    print("=================================================================")
+    print("  Development Environment Installer & Updater (Windows x64)      ")
+    print(f"  Target Directory: {ROOT_DIR}")
+    print("=================================================================")
+    print("Select an option:")
+    print("  [1] Fresh Install (skips toolchains that are already installed)")
+    print("  [2] Update        (replaces toolchains & packs with latest versions)")
+    print("  [Q] Quit")
+
+    choice = input("\nEnter choice (1/2/Q): ").strip().upper()
+    if choice == 'Q' or choice not in ('1', '2'):
+        print("Installation aborted.")
+        return
+
+    force_update = (choice == '2')
+
+    # Step 1: Check/install 7-Zip, Git, and CMake
+    z7_path = ensure_prerequisites()
+
+    # Step 2: Download & extract toolchains into generic directories
+    logger.info("=== STEP 2: Installing Compilers, avrdude & Device Packs ===")
+
+    mingw_url = get_latest_github_asset(
+        "niXman/mingw-builds-binaries",
+        r"x86_64-.*-release-win32-seh-msvcrt-.*\.7z$",
+        "MINGW64"
+    )
+    install_toolchain(z7_path, mingw_url, "mingw64", force_update)
+
+    install_toolchain(z7_path, FALLBACK_URLS["AVR_GCC"], "avr-gcc", force_update)
+
+    avrdude_url = get_latest_github_asset(
+        "avrdudes/avrdude",
+        r"avrdude-v.*-windows-x64\.zip$",
+        "AVRDUDE"
+    )
+    install_toolchain(z7_path, avrdude_url, "avrdude", force_update)
+
+    attiny_url = get_latest_attiny_pack()
+    install_toolchain(z7_path, attiny_url, "ATtiny_DFP", force_update)
+
+    # Step 3: Configure CMake engine & VS Code
+    setup_engine_and_vscode(find_executable("git.exe", "GIT"))
+
+    logger.info("=================================================================")
+    logger.info("  INSTALLATION & CONFIGURATION COMPLETED SUCCESSFULLY!")
+    logger.info("=================================================================")
+
+
+if __name__ == "__main__":
+    main()
+
