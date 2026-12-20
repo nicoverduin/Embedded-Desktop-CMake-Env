@@ -242,8 +242,8 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
 # ==============================================================================
 # STEP 3: CENTRAL CMAKE ENGINE & VS CODE CONFIGURATION
 # ==============================================================================
-def setup_engine_and_vscode(git_path: str):
-    """Updates the CMake engine repository and generates VS Code CMake Kits & settings."""
+def setup_engine_and_vscode(z7_path: str, force_update: bool):
+    """Downloads/updates the CMake engine repository via ZIP and configures VS Code."""
     logger.info("=== STEP 3: Configuring CMake Engine & VS Code ===")
 
     # 1. Preserve user's active projects list if it already exists
@@ -252,15 +252,53 @@ def setup_engine_and_vscode(git_path: str):
     if active_projects_file.exists():
         backup_active = active_projects_file.read_text(encoding='utf-8')
 
-    # 2. Pull updates if this directory is already a Git repository
-    if (ROOT_DIR / ".git").exists():
-        logger.info("Pulling latest CMake engine files from Git...")
-        subprocess.run([git_path, "pull"], cwd=str(ROOT_DIR))
+    # 2. Download & extract latest CMake engine files from GitHub main branch ZIP
+    cmake_dir = ROOT_DIR / "cmakefiles"
+    if not cmake_dir.exists() or force_update:
+        # Build ZIP URL safely without triggering URL shorteners
+        zip_url = ENGINE_REPO_URL.removesuffix(".git") + "/archive/refs/heads/main.zip"
+        zip_path = ROOT_DIR / "_engine_update.zip"
+        temp_repo_dir = ROOT_DIR / "_temp_engine"
+
+        if download_file(zip_url, zip_path):
+            if temp_repo_dir.exists():
+                shutil.rmtree(temp_repo_dir)
+
+            logger.info("Extracting latest CMake engine files...")
+            subprocess.run(
+                [z7_path, "x", str(zip_path), f"-o{temp_repo_dir}", "-y"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
+                check=True
+            )
+
+            # GitHub ZIPs wrap files inside <repo-name>-main/
+            extracted_roots = list(temp_repo_dir.iterdir())
+            source_root = extracted_roots[0] if (len(extracted_roots) == 1 and extracted_roots[0].is_dir()) else temp_repo_dir
+
+            # Copy updated engine folders & files into ROOT_DIR (skipping .git, Releases, and existing executables)
+            skip_items = {".git", ".github", "Releases", "DevEnv_Installer.exe", "Create_Project.exe", "push_update.bat"}
+            for item in source_root.iterdir():
+                if item.name in skip_items:
+                    continue
+                dest = ROOT_DIR / item.name
+                if dest.exists():
+                    if dest.is_dir():
+                        shutil.rmtree(dest)
+                    else:
+                        dest.unlink()
+                shutil.move(str(item), str(dest))
+
+            # Clean up temporary files
+            shutil.rmtree(temp_repo_dir, ignore_errors=True)
+            zip_path.unlink(missing_ok=True)
+            logger.info("Successfully updated CMake engine files from GitHub.")
     else:
-        logger.info(f"Not a Git working copy yet. Ensure CMake files from {ENGINE_REPO_URL} are present.")
+        logger.info("CMake engine files already present. Skipping (select Update to refresh).")
 
     # 3. Restore projects_active.cmake so user projects remain intact
     if backup_active is not None:
+        active_projects_file.parent.mkdir(parents=True, exist_ok=True)
         active_projects_file.write_text(backup_active, encoding='utf-8')
         logger.info("Restored user's existing 'projects_active.cmake'.")
 
@@ -316,7 +354,6 @@ def setup_engine_and_vscode(git_path: str):
     settings_data["cmake.buildDirectory"] = "${workspaceFolder}/_build"
     settings_file.write_text(json.dumps(settings_data, indent=2), encoding='utf-8')
     logger.info(f"Updated VS Code settings: {settings_file}")
-
 
 # ==============================================================================
 # MAIN ENTRY POINT
@@ -375,8 +412,9 @@ def main():
     attiny_url = get_latest_attiny_pack()
     install_toolchain(z7_path, attiny_url, "ATtiny_DFP", force_update)
 
+
     # Step 3: Configure CMake engine & VS Code
-    setup_engine_and_vscode(find_executable("git.exe", "GIT"))
+    setup_engine_and_vscode(z7_path, force_update)
 
     logger.info("=================================================================")
     logger.info("  INSTALLATION & CONFIGURATION COMPLETED SUCCESSFULLY!")
