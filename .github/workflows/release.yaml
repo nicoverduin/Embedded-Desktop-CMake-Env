@@ -1,0 +1,42 @@
+name: Auto Update Latest Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Build Windows Executables
+        run: |
+          pyinstaller --onefile --console --name DevEnv_Installer Releases/env_installer.py
+          pyinstaller --onefile --console --name Create_Project Releases/create_project.py
+
+      - name: Update 'latest' Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Release (Auto-Updated)
+          body: |
+            Automatically built from the latest commit on `main`.
+            - `DevEnv_Installer.exe`: Installs or updates compilers, tools, and VS Code kits.
+            - `Create_Project.exe`: Scaffolds new external AVR, Console, wxWidgets, or ImGui projects.
+          files: |
+            dist/DevEnv_Installer.exe
+            dist/Create_Project.exe

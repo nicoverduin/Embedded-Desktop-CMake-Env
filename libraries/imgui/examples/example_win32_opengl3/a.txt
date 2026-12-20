@@ -1,0 +1,4 @@
+
+D:\imGuiApps\imgui\examples\example_win32_opengl3>mkdir Debug 
+
+D:\imGuiApps\imgui\examples\example_win32_opengl3>g++ -v -DUNICODE -I../.. -I../../backends main.cpp ../../backends/imgui_impl_opengl3.cpp ../../backends/imgui_impl_win32.cpp ../../imgui*.cpp -o Debug/example_win32_opengl3.exe --static -mwindows -lopengl32 -lgdi32 -ldwmapi -lopengl32 -lgdi32 -ldwmapi 

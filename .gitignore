@@ -1,0 +1,18 @@
+# Downloaded toolchains & device packs (installed by env_installer.py)
+mingw64/
+avr-gcc/
+avrdude/
+ATtiny_DFP/
+
+# Build & temporary directories
+_build/
+build/
+dist/
+*.spec
+_temp*/
+
+# VS Code auto-generated local files & logs
+.vscode/
+Install.log
+*.zip
+*.7z
