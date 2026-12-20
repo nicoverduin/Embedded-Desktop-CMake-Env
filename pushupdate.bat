@@ -41,7 +41,7 @@ set /p COMMIT_MSG="Wat heb je gewijzigd? (Enter = 'Update release'): "
 if "%COMMIT_MSG%"=="" set COMMIT_MSG=Update release
 
 :: 3A. Build de .exe bestanden met build_exes.bat
-call build_exes.bat
+call build-exes.bat
 
 :: 4. Alles toevoegen, committen en pushen naar GitHub
 echo.
