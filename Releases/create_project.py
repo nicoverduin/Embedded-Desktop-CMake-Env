@@ -25,19 +25,19 @@ DEFAULT_PROJECTS_DIR = ENGINE_ROOT.parent / "Projects"
 ACTIVE_PROJECTS_FILE = ENGINE_ROOT / "cmakefiles" / "projects_active.cmake"
 
 PROJECT_TYPES = {
-    "1": {{
+    "1": {
         "name": "Console Application (C)",
         "cmake_file": "generic_console.cmake",
         "platform": "CONSOLE",
         "ext": "c",
         "template": """#include <stdio.h>
 
-int main(void) {
+int main(void) {{
     printf("Hello, World from {project_name}!\\n");
     return 0;
-}
+}}
 """
-    }},
+    },
     "2": {
         "name": "AVR Microcontroller (C)",
         "cmake_file": "generic_avr.cmake",
@@ -46,13 +46,13 @@ int main(void) {
         "template": """#include <avr/io.h>
 #include <util/delay.h>
 
-int main(void) {
+int main(void) {{
     // Setup code here
     while (1) {{
         // Main loop
     }}
     return 0;
-}
+}}
 """
     },
     "3": {
@@ -65,23 +65,23 @@ int main(void) {
     #include <wx/wx.h>
 #endif
 
-class MyApp : public wxApp {
+class MyApp : public wxApp {{
 public:
     virtual bool OnInit();
-};
+}};
 
-class MyFrame : public wxFrame {
+class MyFrame : public wxFrame {{
 public:
-    MyFrame() : wxFrame(nullptr, wxID_ANY, "{project_name}", wxDefaultPosition, wxSize(600, 400)) {}
-};
+    MyFrame() : wxFrame(nullptr, wxID_ANY, "{project_name}", wxDefaultPosition, wxSize(600, 400)) {{}}
+}};
 
 wxIMPLEMENT_APP(MyApp);
 
-bool MyApp::OnInit() {
+bool MyApp::OnInit() {{
     MyFrame *frame = new MyFrame();
     frame->Show(true);
     return true;
-}
+}}
 """
     },
     "4": {
@@ -95,10 +95,10 @@ bool MyApp::OnInit() {
 #include "imgui_impl_opengl3.h"
 #include <windows.h>
 
-int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {{
     // Initialize your Win32 window, OpenGL context, and ImGui loop here
     return 0;
-}
+}}
 """
     }
 }
@@ -216,6 +216,16 @@ def main():
         project_name=project_name,
         cmake_file=selected["cmake_file"]
     )
+
+    if selected["platform"] == "AVR":
+        avr_settings = (
+            '# Microcontroller & programmer settings\n'
+            'set(TARGET_CPU "attiny814")\n'
+            'set(COMPORT    "com3")\n'
+            'set(PROGRAMMER "serialupdi")\n\n'
+        )
+        cmake_content = avr_settings + cmake_content
+
     (project_dir / "CMakeLists.txt").write_text(cmake_content, encoding="utf-8")
 
     # Write starter source file
