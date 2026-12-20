@@ -31,7 +31,8 @@ HOST_GH_API    = ".".join(["api", "github", "com"])
 HOST_MCHP_WW1  = ".".join(["ww1", "microchip", "com"])
 HOST_MCHP_PACK = ".".join(["packs", "download", "microchip", "com"])
 
-ENGINE_REPO_URL = HTTPS + "/".join([HOST_GITHUB, "nicoverduin", "DesktopApps_Engine.git"])
+ENGINE_REPO_URL = HTTPS + "/".join([HOST_GITHUB, "nicoverduin", "Embedded-Desktop-CMake-Env.git"])
+
 
 FALLBACK_URLS = {
     "7ZIP":    HTTPS + "/".join([HOST_7ZIP, "a", "7z2606-x64.exe"]),
