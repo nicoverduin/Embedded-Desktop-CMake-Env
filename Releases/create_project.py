@@ -25,7 +25,7 @@ DEFAULT_PROJECTS_DIR = ENGINE_ROOT.parent / "Projects"
 ACTIVE_PROJECTS_FILE = ENGINE_ROOT / "cmakefiles" / "projects_active.cmake"
 
 PROJECT_TYPES = {
-    "1": {
+    "1": {{
         "name": "Console Application (C)",
         "cmake_file": "generic_console.cmake",
         "platform": "CONSOLE",
@@ -37,7 +37,7 @@ int main(void) {
     return 0;
 }
 """
-    },
+    }},
     "2": {
         "name": "AVR Microcontroller (C)",
         "cmake_file": "generic_avr.cmake",
@@ -48,9 +48,9 @@ int main(void) {
 
 int main(void) {
     // Setup code here
-    while (1) {
+    while (1) {{
         // Main loop
-    }
+    }}
     return 0;
 }
 """
