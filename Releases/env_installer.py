@@ -278,7 +278,7 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
             source_root = extracted_roots[0] if (len(extracted_roots) == 1 and extracted_roots[0].is_dir()) else temp_repo_dir
 
             # Copy updated engine folders & files into ROOT_DIR (skipping .git, Releases, and existing executables)
-            skip_items = {".git", ".github", "Releases", "DevEnv_Installer.exe", "Create_Project.exe", "push_update.bat"}
+            skip_items = {".git", ".github", "Releases", "DevEnv_Installer.exe", "push_update.bat"}
             for item in source_root.iterdir():
                 if item.name in skip_items:
                     continue
