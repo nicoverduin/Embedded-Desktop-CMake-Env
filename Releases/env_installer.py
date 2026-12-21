@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-@file       InstallEnv.py
+@file       env_installer.py
 @brief      Installer & updater for the Embedded & Desktop CMake Development Environment
 @author     Nico Verduin
-@version    2.0
-@date       2026-12-17
+@version    2.1
+@date       2026-12-21
 @license    MIT
 """
 
 import os
 import sys
+import stat
 import json
 import shutil
 import pathlib
@@ -22,7 +23,6 @@ import re
 # ==============================================================================
 # CONFIGURATION
 # ==============================================================================
-
 HTTPS = "https://"
 
 HOST_7ZIP      = ".".join(["www", "7-zip", "org"])
@@ -32,7 +32,6 @@ HOST_MCHP_WW1  = ".".join(["ww1", "microchip", "com"])
 HOST_MCHP_PACK = ".".join(["packs", "download", "microchip", "com"])
 
 ENGINE_REPO_URL = HTTPS + "/".join([HOST_GITHUB, "nicoverduin", "Embedded-Desktop-CMake-Env.git"])
-
 
 FALLBACK_URLS = {
     "7ZIP":    HTTPS + "/".join([HOST_7ZIP, "a", "7z2606-x64.exe"]),
@@ -44,8 +43,6 @@ FALLBACK_URLS = {
     "ATTINY":  HTTPS + "/".join([HOST_MCHP_PACK, "Microchip.ATtiny_DFP.3.1.260.atpack"])
 }
 
-
-
 KNOWN_PATHS = {
     "7ZIP":  [r"C:\Program Files\7-Zip\7z.exe", r"C:\Program Files (x86)\7-Zip\7z.exe"],
     "GIT":   [r"C:\Program Files\Git\cmd\git.exe", r"C:\Program Files (x86)\Git\cmd\git.exe"],
@@ -55,35 +52,53 @@ KNOWN_PATHS = {
 # ==============================================================================
 # LOGGING & ENVIRONMENT SETUP
 # ==============================================================================
+if getattr(sys, 'frozen', False):
+    ROOT_DIR = pathlib.Path(sys.executable).resolve().parent
+else:
+    ROOT_DIR = pathlib.Path(__file__).resolve().parent
+
+VERSIONS_FILE = ROOT_DIR / ".installed_versions.json"
+
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s [%(levelname)s] %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S',
     handlers=[
-        logging.FileHandler("Install.log", mode='w', encoding='utf-8'),
+        logging.FileHandler(ROOT_DIR / "Install.log", mode='w', encoding='utf-8'),
         logging.StreamHandler(sys.stdout)
     ]
 )
 logger = logging.getLogger(__name__)
 ssl._create_default_https_context = ssl._create_unverified_context
 
-if getattr(sys, 'frozen', False):
-    ROOT_DIR = pathlib.Path(sys.executable).resolve().parent
-else:
-    ROOT_DIR = pathlib.Path(__file__).resolve().parent
-
-
 # ==============================================================================
-# HELPER FUNCTIONS FOR DOWNLOADS & VERSION LOOKUPS
+# HELPER FUNCTIONS FOR FILES, VERSIONS & DOWNLOADS
 # ==============================================================================
+def remove_readonly(func, path, excinfo):
+    """Clears the read-only attribute and retries deletion on Windows."""
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+def get_installed_versions() -> dict:
+    """Reads the local .installed_versions.json tracking file."""
+    if VERSIONS_FILE.exists():
+        try:
+            return json.loads(VERSIONS_FILE.read_text(encoding='utf-8'))
+        except Exception:
+            pass
+    return {}
+
+def save_installed_version(target_folder_name: str, archive_name: str):
+    """Saves the installed archive filename for future update checks."""
+    versions = get_installed_versions()
+    versions[target_folder_name] = archive_name
+    VERSIONS_FILE.write_text(json.dumps(versions, indent=2), encoding='utf-8')
+
 def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) -> str:
     """Queries the GitHub Releases API to find the latest asset URL matching regex_pattern."""
-
     api_url = HTTPS + "/".join([HOST_GH_API, "repos", repo, "releases", "latest"])
-
-
     try:
-        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.0'})
+        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.1'})
         with urllib.request.urlopen(req, timeout=10) as response:
             data = json.loads(response.read().decode('utf-8'))
             for asset in data.get("assets", []):
@@ -95,13 +110,11 @@ def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) ->
         logger.warning(f"GitHub API lookup failed for {repo} ({e}); using fallback URL.")
     return FALLBACK_URLS[fallback_key]
 
-
 def get_latest_attiny_pack() -> str:
     """Scrapes the Microchip packs repository index for the latest ATtiny_DFP .atpack."""
     index_url = HTTPS + HOST_MCHP_PACK + "/"
-
     try:
-        req = urllib.request.Request(index_url, headers={'User-Agent': 'DevEnv-Installer/2.0'})
+        req = urllib.request.Request(index_url, headers={'User-Agent': 'DevEnv-Installer/2.1'})
         with urllib.request.urlopen(req, timeout=10) as response:
             html = response.read().decode('utf-8', errors='ignore')
             matches = re.findall(r'Microchip\.ATtiny_DFP\.(\d+\.\d+\.\d+)\.atpack', html)
@@ -114,12 +127,11 @@ def get_latest_attiny_pack() -> str:
         logger.warning(f"Microchip pack lookup failed ({e}); using fallback URL.")
     return FALLBACK_URLS["ATTINY"]
 
-
 def download_file(url: str, dest_path: pathlib.Path) -> bool:
     """Downloads a file from url to dest_path and logs file size."""
     logger.info(f"Downloading: {url}")
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'DevEnv-Installer/2.0'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'DevEnv-Installer/2.1'})
         with urllib.request.urlopen(req, timeout=60) as response, open(dest_path, 'wb') as out_file:
             shutil.copyfileobj(response, out_file)
         size_mb = dest_path.stat().st_size / (1024 * 1024)
@@ -128,7 +140,6 @@ def download_file(url: str, dest_path: pathlib.Path) -> bool:
     except Exception as e:
         logger.error(f"Download failed for {url}: {e}")
         return False
-
 
 def find_executable(exe_name: str, key: str) -> str:
     """Locates an executable in system PATH first, then checks known default directories."""
@@ -139,7 +150,6 @@ def find_executable(exe_name: str, key: str) -> str:
         if os.path.exists(path):
             return path
     return ""
-
 
 # ==============================================================================
 # STEP 1: PREREQUISITES (7-ZIP, GIT, CMAKE)
@@ -197,28 +207,43 @@ def ensure_prerequisites() -> str:
 def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_update: bool):
     """
     Downloads an archive and extracts it into a generic folder name (without version numbers).
-    If the archive wraps its files inside a single root subfolder, its contents are hoisted up.
+    Skips re-downloading in update mode if the latest archive version is already installed.
     """
     target_dir = ROOT_DIR / target_folder_name
+    archive_name = url.split("/")[-1]
+    if archive_name.endswith(".atpack"):
+        archive_name += ".zip"
+
+    installed_versions = get_installed_versions()
+    current_version = installed_versions.get(target_folder_name, "")
 
     if target_dir.exists():
         if not force_update:
             logger.info(f"Directory '{target_folder_name}' already exists. Skipping (select Update to overwrite).")
+            if not current_version:
+                save_installed_version(target_folder_name, archive_name)
             return
-        logger.info(f"Update mode: removing existing '{target_folder_name}' directory...")
-        shutil.rmtree(target_dir)
 
-    archive_name = url.split("/")[-1]
-    if archive_name.endswith(".atpack"):
-        archive_name += ".zip"
+        if current_version == archive_name:
+            logger.info(f"'{target_folder_name}' is already at the latest version ({archive_name}). Skipping.")
+            return
+
+        logger.info(f"New version found for '{target_folder_name}' ({archive_name}). Removing old directory...")
+        try:
+            shutil.rmtree(target_dir, onerror=remove_readonly)
+        except PermissionError:
+            logger.error(f"Cannot remove '{target_folder_name}' because a file is locked (e.g. by VS Code IntelliSense).")
+            logger.error("Close VS Code and run DevEnv_Installer.exe directly from Windows Explorer to update toolchains.")
+            input("\nPress Enter to exit...")
+            sys.exit(1)
+
     archive_path = ROOT_DIR / archive_name
-
     if not download_file(url, archive_path):
         return
 
     temp_extract_dir = ROOT_DIR / f"_temp_{target_folder_name}"
     if temp_extract_dir.exists():
-        shutil.rmtree(temp_extract_dir)
+        shutil.rmtree(temp_extract_dir, onerror=remove_readonly)
 
     logger.info(f"Extracting {archive_name} into '{target_folder_name}'...")
     subprocess.run(
@@ -232,13 +257,15 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
     extracted_items = list(temp_extract_dir.iterdir())
     if len(extracted_items) == 1 and extracted_items[0].is_dir():
         shutil.move(str(extracted_items[0]), str(target_dir))
-        temp_extract_dir.rmdir()
     else:
         shutil.move(str(temp_extract_dir), str(target_dir))
 
-    archive_path.unlink(missing_ok=True)
-    logger.info(f"Successfully installed '{target_folder_name}'.")
+    if temp_extract_dir.exists():
+        shutil.rmtree(temp_extract_dir, onerror=remove_readonly)
 
+    archive_path.unlink(missing_ok=True)
+    save_installed_version(target_folder_name, archive_name)
+    logger.info(f"Successfully installed '{target_folder_name}' ({archive_name}).")
 
 # ==============================================================================
 # STEP 3: CENTRAL CMAKE ENGINE & VS CODE CONFIGURATION
@@ -256,14 +283,13 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
     # 2. Download & extract latest CMake engine files from GitHub main branch ZIP
     cmake_dir = ROOT_DIR / "cmakefiles"
     if not cmake_dir.exists() or force_update:
-        # Build ZIP URL safely without triggering URL shorteners
         zip_url = ENGINE_REPO_URL.removesuffix(".git") + "/archive/refs/heads/main.zip"
         zip_path = ROOT_DIR / "_engine_update.zip"
         temp_repo_dir = ROOT_DIR / "_temp_engine"
 
         if download_file(zip_url, zip_path):
             if temp_repo_dir.exists():
-                shutil.rmtree(temp_repo_dir)
+                shutil.rmtree(temp_repo_dir, onerror=remove_readonly)
 
             logger.info("Extracting latest CMake engine files...")
             subprocess.run(
@@ -273,25 +299,23 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
                 check=True
             )
 
-            # GitHub ZIPs wrap files inside <repo-name>-main/
             extracted_roots = list(temp_repo_dir.iterdir())
             source_root = extracted_roots[0] if (len(extracted_roots) == 1 and extracted_roots[0].is_dir()) else temp_repo_dir
 
-            # Copy updated engine folders & files into ROOT_DIR (skipping .git, Releases, and existing executables)
-            skip_items = {".git", ".github", "Releases", "DevEnv_Installer.exe", "push_update.bat"}
+            # Copy updated engine folders & files into ROOT_DIR (skipping .git, Releases, and running installer)
+            skip_items = {".git", ".github", "Releases", "DevEnv_Installer.exe", "push_update.bat", "build-exes.bat", "pushupdate.bat"}
             for item in source_root.iterdir():
                 if item.name in skip_items:
                     continue
                 dest = ROOT_DIR / item.name
                 if dest.exists():
                     if dest.is_dir():
-                        shutil.rmtree(dest)
+                        shutil.rmtree(dest, onerror=remove_readonly)
                     else:
                         dest.unlink()
                 shutil.move(str(item), str(dest))
 
-            # Clean up temporary files
-            shutil.rmtree(temp_repo_dir, ignore_errors=True)
+            shutil.rmtree(temp_repo_dir, onerror=remove_readonly)
             zip_path.unlink(missing_ok=True)
             logger.info("Successfully updated CMake engine files from GitHub.")
     else:
@@ -341,20 +365,6 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
     kits_file = vscode_dir / "cmake-kits.json"
     kits_file.write_text(json.dumps(kits_data, indent=2), encoding='utf-8')
     logger.info(f"Generated VS Code CMake Kits: {kits_file}")
-
-    # 5. Update .vscode/settings.json (default terminal to Command Prompt)
-    settings_file = vscode_dir / "settings.json"
-    settings_data = {}
-    if settings_file.exists():
-        try:
-            settings_data = json.loads(settings_file.read_text(encoding='utf-8'))
-        except Exception:
-            pass
-
-    settings_data["terminal.integrated.defaultProfile.windows"] = "Command Prompt"
-    settings_data["cmake.buildDirectory"] = "${workspaceFolder}/_build"
-    settings_file.write_text(json.dumps(settings_data, indent=2), encoding='utf-8')
-    logger.info(f"Updated VS Code settings: {settings_file}")
 
     # 5. Update .vscode/settings.json (Command Prompt + Status Bar Task buttons)
     settings_file = vscode_dir / "settings.json"
@@ -435,25 +445,13 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
 # MAIN ENTRY POINT
 # ==============================================================================
 def main():
-
-    #     # Hoist contents if the archive contains a single top-level directory
-    # extracted_items = list(temp_extract_dir.iterdir())
-    # if len(extracted_items) == 1 and extracted_items[0].is_dir():
-    #     shutil.move(str(extracted_items[0]), str(target_dir))
-    # else:
-    #     shutil.move(str(temp_extract_dir), str(target_dir))
-
-    # # Zorg dat een eventueel overgebleven _temp map altijd wordt verwijderd
-    # if temp_extract_dir.exists():
-    #     shutil.rmtree(temp_extract_dir)
-
     print("=================================================================")
     print("  Development Environment Installer & Updater (Windows x64)      ")
     print(f"  Target Directory: {ROOT_DIR}")
     print("=================================================================")
     print("Select an option:")
     print("  [1] Fresh Install (skips toolchains that are already installed)")
-    print("  [2] Update        (replaces toolchains & packs with latest versions)")
+    print("  [2] Update        (updates toolchains & CMake engine files)")
     print("  [Q] Quit")
 
     choice = input("\nEnter choice (1/2/Q): ").strip().upper()
@@ -488,15 +486,13 @@ def main():
     attiny_url = get_latest_attiny_pack()
     install_toolchain(z7_path, attiny_url, "ATtiny_DFP", force_update)
 
-
     # Step 3: Configure CMake engine & VS Code
     setup_engine_and_vscode(z7_path, force_update)
 
     logger.info("=================================================================")
     logger.info("  INSTALLATION & CONFIGURATION COMPLETED SUCCESSFULLY!")
     logger.info("=================================================================")
-
+    input("\nPress Enter to exit...")
 
 if __name__ == "__main__":
     main()
-
