@@ -17,6 +17,7 @@ endmacro()
 
 # Active projects are loaded based on the selected VS Code CMake Kit
 if(ACTIEF_PLATFORM STREQUAL "AVR")
+    add_external_project("F:/Projects/Blinky_AVR")
     # AVR microcontroller projects (added automatically by create_project.py)
     add_external_project("F:/Projects/blinky_avr")
 else()

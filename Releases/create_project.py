@@ -108,12 +108,13 @@ CMAKE_TEMPLATE = """#
 # @brief    Project configuration for {project_name}
 #
 
-# Uncomment the line below for verbose compiler output
+{avr_settings}# Uncomment the line below for verbose compiler output
 # add_compile_options(-v)
 
 # Do not change this last line below
 include(${{TOP_ROOT_PATH}}/cmakefiles/{cmake_file})
 """
+
 
 # ==============================================================================
 # HELPER FUNCTIONS
@@ -212,11 +213,8 @@ def main():
     inc_dir.mkdir(parents=True, exist_ok=True)
 
     # Write CMakeLists.txt
-    cmake_content = CMAKE_TEMPLATE.format(
-        project_name=project_name,
-        cmake_file=selected["cmake_file"]
-    )
-
+        # Write CMakeLists.txt
+    avr_settings = ""
     if selected["platform"] == "AVR":
         avr_settings = (
             '# Microcontroller & programmer settings\n'
@@ -224,7 +222,12 @@ def main():
             'set(COMPORT    "com3")\n'
             'set(PROGRAMMER "serialupdi")\n\n'
         )
-        cmake_content =  cmake_content + avr_settings
+
+    cmake_content = CMAKE_TEMPLATE.format(
+        project_name=project_name,
+        avr_settings=avr_settings,
+        cmake_file=selected["cmake_file"]
+    )
 
     (project_dir / "CMakeLists.txt").write_text(cmake_content, encoding="utf-8")
 
