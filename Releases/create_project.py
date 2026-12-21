@@ -3,19 +3,19 @@
 @file       create_project.py
 @brief      Project generator for the Unified Embedded & Desktop CMake Environment
 @author     Nico Verduin
-@version    1.1
-@date       2026-12-18
+@version    1.2
+@date       2026-12-21
 @license    MIT
 """
 
 import os
 import sys
+import json
 import pathlib
 
 # ==============================================================================
 # CONFIGURATION
 # ==============================================================================
-# Ensure ENGINE_ROOT points to the actual directory of the script or compiled .exe
 if getattr(sys, 'frozen', False):
     ENGINE_ROOT = pathlib.Path(sys.executable).resolve().parent
 else:
@@ -23,6 +23,7 @@ else:
 
 DEFAULT_PROJECTS_DIR = ENGINE_ROOT.parent / "Projects"
 ACTIVE_PROJECTS_FILE = ENGINE_ROOT / "cmakefiles" / "projects_active.cmake"
+CONFIG_FILE          = ENGINE_ROOT / ".create_project_config.json"
 
 PROJECT_TYPES = {
     "1": {
@@ -114,11 +115,28 @@ CMAKE_TEMPLATE = """#
 # Do not change this last line below
 include(${{TOP_ROOT_PATH}}/cmakefiles/{cmake_file})
 """
-
-
 # ==============================================================================
 # HELPER FUNCTIONS
 # ==============================================================================
+def get_last_projects_dir() -> pathlib.Path:
+    """Loads the last used parent projects directory, or returns the default."""
+    if CONFIG_FILE.exists():
+        try:
+            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            saved_path = pathlib.Path(data.get("last_projects_dir", ""))
+            if saved_path.exists():
+                return saved_path
+        except Exception:
+            pass
+    return DEFAULT_PROJECTS_DIR
+
+def save_last_projects_dir(path: pathlib.Path):
+    """Saves the chosen parent projects directory for all future runs."""
+    try:
+        CONFIG_FILE.write_text(json.dumps({"last_projects_dir": str(path)}, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
 def sanitize_project_name(name: str) -> str:
     """Replaces spaces and invalid characters with underscores."""
     return "".join(c if c.isalnum() or c in ("_", "-") else "_" for c in name.strip())
@@ -171,28 +189,6 @@ def register_in_active_cmake(project_path: pathlib.Path, platform: str):
 
     ACTIVE_PROJECTS_FILE.write_text("".join(new_lines), encoding="utf-8")
     print(f"[OK] Registered in {ACTIVE_PROJECTS_FILE}")
-CONFIG_FILE = ENGINE_ROOT / ".create_project_config.json"
-
-
-def get_last_projects_dir() -> pathlib.Path:
-    """Loads the last used parent projects directory, or returns the default."""
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-            saved_path = pathlib.Path(data.get("last_projects_dir", ""))
-            if saved_path.exists():
-                return saved_path
-        except Exception:
-            pass
-    return DEFAULT_PROJECTS_DIR
-
-def save_last_projects_dir(path: pathlib.Path):
-    """Saves the chosen parent projects directory for future runs."""
-    try:
-        CONFIG_FILE.write_text(json.dumps({"last_projects_dir": str(path)}, indent=2), encoding="utf-8")
-    except Exception:
-        pass
-
 
 # ==============================================================================
 # MAIN ROUTINE
@@ -224,7 +220,6 @@ def main():
     base_dir_input = input(f"Target parent directory [{default_dir}]: ").strip()
     base_dir = pathlib.Path(base_dir_input).resolve() if base_dir_input else default_dir
 
-
     project_dir = base_dir / project_name
     if project_dir.exists():
         print(f"[ERROR] Directory already exists: {project_dir}")
@@ -236,8 +231,10 @@ def main():
     src_dir.mkdir(parents=True, exist_ok=True)
     inc_dir.mkdir(parents=True, exist_ok=True)
 
+    # Remember this parent directory for all future projects
+    save_last_projects_dir(base_dir)
+
     # Write CMakeLists.txt
-        # Write CMakeLists.txt
     avr_settings = ""
     if selected["platform"] == "AVR":
         avr_settings = (
@@ -252,15 +249,12 @@ def main():
         avr_settings=avr_settings,
         cmake_file=selected["cmake_file"]
     )
-
     (project_dir / "CMakeLists.txt").write_text(cmake_content, encoding="utf-8")
 
     # Write starter source file
     main_file = src_dir / f"main.{selected['ext']}"
     main_content = selected["template"].format(project_name=project_name)
     main_file.write_text(main_content, encoding="utf-8")
-
-    save_last_projects_dir(base_dir)
 
     # Register in projects_active.cmake
     register_in_active_cmake(project_dir, selected["platform"])
