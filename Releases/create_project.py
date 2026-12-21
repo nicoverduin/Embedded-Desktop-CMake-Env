@@ -224,7 +224,7 @@ def main():
             'set(COMPORT    "com3")\n'
             'set(PROGRAMMER "serialupdi")\n\n'
         )
-        cmake_content = avr_settings + cmake_content
+        cmake_content =  cmake_content + avr_settings
 
     (project_dir / "CMakeLists.txt").write_text(cmake_content, encoding="utf-8")
 
