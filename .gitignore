@@ -16,3 +16,6 @@ _temp*/
 Install.log
 *.zip
 *.7z
+
+wxWidgets/
+.installed_versions.json

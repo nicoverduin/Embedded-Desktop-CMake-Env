@@ -3,7 +3,7 @@
 @file       env_installer.py
 @brief      Installer & updater for the Embedded & Desktop CMake Development Environment
 @author     Nico Verduin
-@version    2.1
+@version    2.2
 @date       2026-12-21
 @license    MIT
 """
@@ -34,13 +34,14 @@ HOST_MCHP_PACK = ".".join(["packs", "download", "microchip", "com"])
 ENGINE_REPO_URL = HTTPS + "/".join([HOST_GITHUB, "nicoverduin", "Embedded-Desktop-CMake-Env.git"])
 
 FALLBACK_URLS = {
-    "7ZIP":    HTTPS + "/".join([HOST_7ZIP, "a", "7z2606-x64.exe"]),
-    "GIT":     HTTPS + "/".join([HOST_GITHUB, "git-for-windows", "git", "releases", "download", "v2.52.0.windows.1", "Git-2.52.0-64-bit.exe"]),
-    "CMAKE":   HTTPS + "/".join([HOST_GITHUB, "Kitware", "CMake", "releases", "download", "v4.2.1", "cmake-4.2.1-windows-x86_64.msi"]),
-    "AVR_GCC": HTTPS + "/".join([HOST_MCHP_WW1, "downloads", "aemDocuments", "documents", "DEV", "ProductDocuments", "SoftwareTools", "avr8-gnu-toolchain-3.7.0.1796-win32.any.x86_64.zip"]),
-    "AVRDUDE": HTTPS + "/".join([HOST_GITHUB, "avrdudes", "avrdude", "releases", "download", "v8.1", "avrdude-v8.1-windows-x64.zip"]),
-    "MINGW64": HTTPS + "/".join([HOST_GITHUB, "niXman", "mingw-builds-binaries", "releases", "download", "14.2.0-rt_v12-rev2", "x86_64-14.2.0-release-win32-seh-msvcrt-rt_v12-rev2.7z"]),
-    "ATTINY":  HTTPS + "/".join([HOST_MCHP_PACK, "Microchip.ATtiny_DFP.3.1.260.atpack"])
+    "7ZIP":      HTTPS + "/".join([HOST_7ZIP, "a", "7z2606-x64.exe"]),
+    "GIT":       HTTPS + "/".join([HOST_GITHUB, "git-for-windows", "git", "releases", "download", "v2.52.0.windows.1", "Git-2.52.0-64-bit.exe"]),
+    "CMAKE":     HTTPS + "/".join([HOST_GITHUB, "Kitware", "CMake", "releases", "download", "v4.2.1", "cmake-4.2.1-windows-x86_64.msi"]),
+    "AVR_GCC":   HTTPS + "/".join([HOST_MCHP_WW1, "downloads", "aemDocuments", "documents", "DEV", "ProductDocuments", "SoftwareTools", "avr8-gnu-toolchain-3.7.0.1796-win32.any.x86_64.zip"]),
+    "AVRDUDE":   HTTPS + "/".join([HOST_GITHUB, "avrdudes", "avrdude", "releases", "download", "v8.1", "avrdude-v8.1-windows-x64.zip"]),
+    "MINGW64":   HTTPS + "/".join([HOST_GITHUB, "niXman", "mingw-builds-binaries", "releases", "download", "14.2.0-rt_v12-rev2", "x86_64-14.2.0-release-win32-seh-msvcrt-rt_v12-rev2.7z"]),
+    "ATTINY":    HTTPS + "/".join([HOST_MCHP_PACK, "Microchip.ATtiny_DFP.3.1.260.atpack"]),
+    "WXWIDGETS": HTTPS + "/".join([HOST_GITHUB, "wxWidgets", "wxWidgets", "releases", "download", "v3.2.6", "wxWidgets-3.2.6.7z"])
 }
 
 KNOWN_PATHS = {
@@ -98,7 +99,7 @@ def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) ->
     """Queries the GitHub Releases API to find the latest asset URL matching regex_pattern."""
     api_url = HTTPS + "/".join([HOST_GH_API, "repos", repo, "releases", "latest"])
     try:
-        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.1'})
+        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.2'})
         with urllib.request.urlopen(req, timeout=10) as response:
             data = json.loads(response.read().decode('utf-8'))
             for asset in data.get("assets", []):
@@ -114,7 +115,7 @@ def get_latest_attiny_pack() -> str:
     """Scrapes the Microchip packs repository index for the latest ATtiny_DFP .atpack."""
     index_url = HTTPS + HOST_MCHP_PACK + "/"
     try:
-        req = urllib.request.Request(index_url, headers={'User-Agent': 'DevEnv-Installer/2.1'})
+        req = urllib.request.Request(index_url, headers={'User-Agent': 'DevEnv-Installer/2.2'})
         with urllib.request.urlopen(req, timeout=10) as response:
             html = response.read().decode('utf-8', errors='ignore')
             matches = re.findall(r'Microchip\.ATtiny_DFP\.(\d+\.\d+\.\d+)\.atpack', html)
@@ -131,7 +132,7 @@ def download_file(url: str, dest_path: pathlib.Path) -> bool:
     """Downloads a file from url to dest_path and logs file size."""
     logger.info(f"Downloading: {url}")
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'DevEnv-Installer/2.1'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'DevEnv-Installer/2.2'})
         with urllib.request.urlopen(req, timeout=60) as response, open(dest_path, 'wb') as out_file:
             shutil.copyfileobj(response, out_file)
         size_mb = dest_path.stat().st_size / (1024 * 1024)
@@ -158,7 +159,6 @@ def ensure_prerequisites() -> str:
     """Ensures 7-Zip, Git, and CMake are installed on the host machine."""
     logger.info("=== STEP 1: Checking prerequisites (7-Zip, Git, CMake) ===")
 
-    # 1. 7-Zip
     z7_path = find_executable("7z.exe", "7ZIP")
     if not z7_path:
         logger.info("7-Zip not found. Downloading and installing silently...")
@@ -168,7 +168,6 @@ def ensure_prerequisites() -> str:
             installer.unlink(missing_ok=True)
             z7_path = find_executable("7z.exe", "7ZIP")
 
-    # 2. Git for Windows
     git_path = find_executable("git.exe", "GIT")
     if not git_path:
         logger.info("Git not found. Downloading and installing silently...")
@@ -179,7 +178,6 @@ def ensure_prerequisites() -> str:
             installer.unlink(missing_ok=True)
             git_path = find_executable("git.exe", "GIT")
 
-    # 3. CMake
     cmake_path = find_executable("cmake.exe", "CMAKE")
     if not cmake_path:
         logger.info("CMake not found. Downloading and installing silently...")
@@ -267,6 +265,93 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
     save_installed_version(target_folder_name, archive_name)
     logger.info(f"Successfully installed '{target_folder_name}' ({archive_name}).")
 
+# ==============================================================================
+# STEP 2B: OPTIONAL WXWIDGETS BUILD FROM SOURCE (STATIC RELEASE)
+# ==============================================================================
+def install_wxwidgets_from_source(z7_path: str, cmake_path: str, force_update: bool):
+    """Downloads the latest wxWidgets source release from GitHub and builds it statically."""
+    target_dir = ROOT_DIR / "wxWidgets"
+    gcc_path = ROOT_DIR / "mingw64" / "bin" / "gcc.exe"
+    gxx_path = ROOT_DIR / "mingw64" / "bin" / "g++.exe"
+
+    wx_url = get_latest_github_asset(
+        "wxWidgets/wxWidgets",
+        r"wxWidgets-3\.\d+\.\d+\.(7z|zip)$",
+        "WXWIDGETS"
+    )
+    archive_name = wx_url.split("/")[-1]
+    installed_versions = get_installed_versions()
+    current_version = installed_versions.get("wxWidgets", "")
+
+    if target_dir.exists():
+        if not force_update:
+            logger.info("Directory 'wxWidgets' already exists. Skipping (select Update to rebuild).")
+            if not current_version:
+                save_installed_version("wxWidgets", archive_name)
+            return
+        if current_version == archive_name:
+            logger.info(f"'wxWidgets' is already at the latest version ({archive_name}). Skipping.")
+            return
+        logger.info(f"New version found for 'wxWidgets' ({archive_name}). Removing old directory...")
+        shutil.rmtree(target_dir, onerror=remove_readonly)
+
+    archive_path = ROOT_DIR / archive_name
+    if not download_file(wx_url, archive_path):
+        return
+
+    temp_src_dir = ROOT_DIR / "_temp_wx_src"
+    temp_build_dir = ROOT_DIR / "_temp_wx_build"
+    for d in (temp_src_dir, temp_build_dir):
+        if d.exists():
+            shutil.rmtree(d, onerror=remove_readonly)
+
+    logger.info(f"Extracting {archive_name} (this may take a moment)...")
+    subprocess.run(
+        [z7_path, "x", str(archive_path), f"-o{temp_src_dir}", "-y"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+        check=True
+    )
+
+    extracted_items = list(temp_src_dir.iterdir())
+    src_root = extracted_items[0] if (len(extracted_items) == 1 and extracted_items[0].is_dir()) else temp_src_dir
+
+    build_env = os.environ.copy()
+    build_env["PATH"] = str(ROOT_DIR / "mingw64" / "bin") + os.pathsep + build_env.get("PATH", "")
+
+    logger.info("Configuring wxWidgets with CMake (Static Monolithic Release)...")
+    cmake_config_cmd = [
+        cmake_path,
+        "-S", str(src_root),
+        "-B", str(temp_build_dir),
+        "-G", "MinGW Makefiles",
+        f"-DCMAKE_C_COMPILER={gcc_path.as_posix()}",
+        f"-DCMAKE_CXX_COMPILER={gxx_path.as_posix()}",
+        f"-DCMAKE_INSTALL_PREFIX={target_dir.as_posix()}",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DwxBUILD_SHARED=OFF",
+        "-DwxBUILD_MONOLITHIC=ON",
+        "-DwxBUILD_TESTS=OFF",
+        "-DwxBUILD_SAMPLES=OFF",
+        "-DwxBUILD_DEMOS=OFF"
+    ]
+    subprocess.run(cmake_config_cmd, env=build_env, check=True)
+
+    cpu_count = str(os.cpu_count() or 4)
+    logger.info(f"Compiling & installing wxWidgets using {cpu_count} threads (takes ~3-5 minutes)...")
+    subprocess.run(
+        [cmake_path, "--build", str(temp_build_dir), "--target", "install", "-j", cpu_count],
+        env=build_env,
+        check=True
+    )
+
+    logger.info("Cleaning up temporary wxWidgets build files...")
+    shutil.rmtree(temp_src_dir, onerror=remove_readonly)
+    shutil.rmtree(temp_build_dir, onerror=remove_readonly)
+    archive_path.unlink(missing_ok=True)
+
+    save_installed_version("wxWidgets", archive_name)
+    logger.info("Successfully built and installed 'wxWidgets'!")
 # ==============================================================================
 # STEP 3: CENTRAL CMAKE ENGINE & VS CODE CONFIGURATION
 # ==============================================================================
@@ -461,6 +546,14 @@ def main():
 
     force_update = (choice == '2')
 
+    # Ask upfront whether wxWidgets should be installed/checked
+    install_wx = False
+    if (ROOT_DIR / "wxWidgets").exists():
+        install_wx = force_update
+    else:
+        wx_choice = input("Do you also want to download and compile wxWidgets (~3-5 min)? [y/N]: ").strip().upper()
+        install_wx = (wx_choice == 'Y')
+
     # Step 1: Check/install 7-Zip, Git, and CMake
     z7_path = ensure_prerequisites()
 
@@ -485,6 +578,10 @@ def main():
 
     attiny_url = get_latest_attiny_pack()
     install_toolchain(z7_path, attiny_url, "ATtiny_DFP", force_update)
+
+    # Step 2B: Optional wxWidgets build
+    if install_wx:
+        install_wxwidgets_from_source(z7_path, find_executable("cmake.exe", "CMAKE"), force_update)
 
     # Step 3: Configure CMake engine & VS Code
     setup_engine_and_vscode(z7_path, force_update)
