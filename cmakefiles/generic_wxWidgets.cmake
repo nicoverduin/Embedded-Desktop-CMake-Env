@@ -1,13 +1,14 @@
 #
 # @file     generic_wxWidgets.cmake
-# @brief    Generic wxWidgets CMake (Static Portable Build)
+# @brief    Generic wxWidgets CMake (Static Portable Build with Windows Manifest)
 # @author   Nico Verduin
-# @version  3.0
+# @version  3.4
 # @date     2026-12-21
 #
 
 set(CMAKE_C_COMPILER ${TOP_ROOT_PATH}/mingw64/bin/gcc.exe)
 set(CMAKE_CXX_COMPILER ${TOP_ROOT_PATH}/mingw64/bin/g++.exe)
+set(CMAKE_RC_COMPILER ${TOP_ROOT_PATH}/mingw64/bin/windres.exe)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -15,7 +16,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR FILENAME PROJECT_NAME)
 string(REPLACE " " "_" ProjectId ${PROJECT_NAME})
 
-project(${PROJECT_NAME} C CXX)
+project(${PROJECT_NAME} C CXX RC)
+
+# Force MinGW windres syntax (overrides default MSVC rc flags under Generic system)
+set(CMAKE_RC_COMPILE_OBJECT "<CMAKE_RC_COMPILER> -O coff <DEFINES> <INCLUDES> <FLAGS> -i <SOURCE> -o <OBJECT>")
 
 # Search for all project header directories
 set(temp_list "")
@@ -41,10 +45,14 @@ if(NOT EXISTS "${WX_DIR}/include")
     message(FATAL_ERROR "wxWidgets not found in ${WX_DIR}. Run DevEnv_Installer.exe to install wxWidgets.")
 endif()
 
-# Find the static monolithic wxWidgets library and setup.h directory
+# Find the static monolithic wxWidgets library directory and setup.h directory
 file(GLOB WX_LIB_DIR "${WX_DIR}/lib/gcc_*")
 file(GLOB WX_SETUP_DIR "${WX_DIR}/lib/gcc_*/mswu*")
-find_library(WXWIDGETS_LIB NAMES wxmsw32u wxmsw33u PATHS ${WX_LIB_DIR} NO_DEFAULT_PATH)
+file(GLOB WX_ALL_LIBS "${WX_DIR}/lib/gcc_*/*.a")
+
+if(NOT WX_ALL_LIBS)
+    message(FATAL_ERROR "Could not find any .a libraries in ${WX_LIB_DIR}")
+endif()
 
 # Find all project source files
 file(GLOB_RECURSE PROJECT_SRC CONFIGURE_DEPENDS 
@@ -53,8 +61,12 @@ file(GLOB_RECURSE PROJECT_SRC CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.asm"
 )
 
+# Generate standard wxWidgets Windows resource file (Common Controls v6 & High-DPI manifest)
+set(WX_RC_FILE "${CMAKE_CURRENT_BINARY_DIR}/wx_manifest.rc")
+file(WRITE "${WX_RC_FILE}" "#include \"wx/msw/wx.rc\"\n")
+
 set(WIN32 ON)
-add_executable(${PROJECT_NAME} WIN32 ${PROJECT_SRC})
+add_executable(${PROJECT_NAME} WIN32 ${PROJECT_SRC} ${WX_RC_FILE})
 
 target_include_directories(${PROJECT_NAME} PRIVATE 
     "${WX_DIR}/include"
@@ -62,13 +74,14 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 # Required Windows system libraries & static runtime flags for static wxWidgets
-target_compile_definitions(${PROJECT_NAME} PRIVATE __WXMSW__ _UNICODE UNICODE)
+target_compile_definitions(${PROJECT_NAME} PRIVATE __WXMSW__ _UNICODE UNICODE wxUSE_DPI_AWARE_MANIFEST=2)
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    ${WXWIDGETS_LIB}
-    wxpng wxjpeg wxtiff wxzlib wxregexu wxexpat
-    kernel32 user32 gdi32 comdlg32 winspool winmm shell32
+    -Wl,--start-group
+    ${WX_ALL_LIBS}
+    -Wl,--end-group
+    kernel32 user32 gdi32 gdiplus msimg32 comdlg32 winspool winmm shell32
     shlwapi comctl32 ole32 oleaut32 uuid rpcrt4 advapi32
     version ws2_32 wininet oleacc uxtheme
 )
