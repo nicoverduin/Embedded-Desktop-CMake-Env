@@ -356,6 +356,81 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
     settings_file.write_text(json.dumps(settings_data, indent=2), encoding='utf-8')
     logger.info(f"Updated VS Code settings: {settings_file}")
 
+    # 5. Update .vscode/settings.json (Command Prompt + Status Bar Task buttons)
+    settings_file = vscode_dir / "settings.json"
+    settings_data = {}
+    if settings_file.exists():
+        try:
+            settings_data = json.loads(settings_file.read_text(encoding='utf-8'))
+        except Exception:
+            pass
+
+    settings_data["terminal.integrated.defaultProfile.windows"] = "Command Prompt"
+    settings_data["cmake.buildDirectory"] = "${workspaceFolder}/_build"
+    settings_data["tasks.statusbar.default.hide"] = False
+    settings_file.write_text(json.dumps(settings_data, indent=2), encoding='utf-8')
+    logger.info(f"Updated VS Code settings: {settings_file}")
+
+    # 6. Generate .vscode/tasks.json with Status Bar buttons
+    tasks_data = {
+        "version": "2.0.0",
+        "tasks": [
+            {
+                "label": "Create New Project",
+                "type": "shell",
+                "command": "${workspaceFolder}/Create_Project.exe",
+                "options": {
+                    "cwd": "${workspaceFolder}"
+                },
+                "presentation": {
+                    "echo": True,
+                    "reveal": "always",
+                    "focus": True,
+                    "panel": "new"
+                },
+                "optionsStatusBar": {
+                    "label": "$(add) New Project",
+                    "tooltip": "Create a new external C/C++/AVR project"
+                },
+                "problemMatcher": []
+            },
+            {
+                "label": "Update DevEnv",
+                "type": "shell",
+                "command": "${workspaceFolder}/DevEnv_Installer.exe",
+                "options": {
+                    "cwd": "${workspaceFolder}"
+                },
+                "presentation": {
+                    "echo": True,
+                    "reveal": "always",
+                    "focus": True,
+                    "panel": "new"
+                },
+                "optionsStatusBar": {
+                    "label": "$(sync) Update Env",
+                    "tooltip": "Update compilers, packs, and CMake engine files"
+                },
+                "problemMatcher": []
+            }
+        ]
+    }
+    tasks_file = vscode_dir / "tasks.json"
+    tasks_file.write_text(json.dumps(tasks_data, indent=2), encoding='utf-8')
+    logger.info(f"Generated VS Code Status Bar Tasks: {tasks_file}")
+
+    # 7. Recommend required & helpful extensions in .vscode/extensions.json
+    extensions_data = {
+        "recommendations": [
+            "ms-vscode.cpptools",
+            "ms-vscode.cmake-tools",
+            "actboy168.tasks"
+        ]
+    }
+    extensions_file = vscode_dir / "extensions.json"
+    extensions_file.write_text(json.dumps(extensions_data, indent=2), encoding='utf-8')
+    logger.info(f"Generated VS Code extension recommendations: {extensions_file}")
+
 # ==============================================================================
 # MAIN ENTRY POINT
 # ==============================================================================
