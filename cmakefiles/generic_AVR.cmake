@@ -160,12 +160,6 @@ if(DEFINED COMPORT)
     string(TOLOWER "${COMPORT}" COMPORT)
 endif()
 
-# Koppel automatisch de gedownloade ATtiny_DFP pack voor modernAVR chips (zoals attiny814)
-if(TARGET_CPU MATCHES "^attiny" AND EXISTS "${TOP_ROOT_PATH}/ATtiny_DFP")
-    include_directories("${TOP_ROOT_PATH}/ATtiny_DFP/include")
-    add_compile_options(-B "${TOP_ROOT_PATH}/ATtiny_DFP/gcc/dev/${TARGET_CPU}")
-    add_link_options(-B "${TOP_ROOT_PATH}/ATtiny_DFP/gcc/dev/${TARGET_CPU}")
-endif()
 
 # set the correct controller (the local CMakeLists.txt file could set TARGET_CPU)
 add_compile_options("-mmcu=${TARGET_CPU}")

@@ -3,7 +3,7 @@
 @file       env_installer.py
 @brief      Installer & updater for the Embedded & Desktop CMake Development Environment
 @author     Nico Verduin
-@version    2.3
+@version    3.0
 @date       2026-12-22
 @license    MIT
 """
@@ -25,11 +25,9 @@ import re
 # ==============================================================================
 HTTPS = "https://"
 
-HOST_7ZIP      = ".".join(["www", "7-zip", "org"])
-HOST_GITHUB    = ".".join(["github", "com"])
-HOST_GH_API    = ".".join(["api", "github", "com"])
-HOST_MCHP_WW1  = ".".join(["ww1", "microchip", "com"])
-HOST_MCHP_PACK = ".".join(["packs", "download", "microchip", "com"])
+HOST_7ZIP   = ".".join(["www", "7-zip", "org"])
+HOST_GITHUB = ".".join(["github", "com"])
+HOST_GH_API = ".".join(["api", "github", "com"])
 
 ENGINE_REPO_URL = HTTPS + "/".join([HOST_GITHUB, "nicoverduin", "Embedded-Desktop-CMake-Env.git"])
 
@@ -37,10 +35,9 @@ FALLBACK_URLS = {
     "7ZIP":      HTTPS + "/".join([HOST_7ZIP, "a", "7z2606-x64.exe"]),
     "GIT":       HTTPS + "/".join([HOST_GITHUB, "git-for-windows", "git", "releases", "download", "v2.52.0.windows.1", "Git-2.52.0-64-bit.exe"]),
     "CMAKE":     HTTPS + "/".join([HOST_GITHUB, "Kitware", "CMake", "releases", "download", "v4.2.1", "cmake-4.2.1-windows-x86_64.msi"]),
-    "AVR_GCC":   HTTPS + "/".join([HOST_MCHP_WW1, "downloads", "aemDocuments", "documents", "DEV", "ProductDocuments", "SoftwareTools", "avr8-gnu-toolchain-3.7.0.1796-win32.any.x86_64.zip"]),
+    "AVR_GCC":   HTTPS + "/".join([HOST_GITHUB, "ZakKemble", "avr-gcc-build", "releases", "download", "v14.1.0-1", "avr-gcc-14.1.0-x64-windows.zip"]),
     "AVRDUDE":   HTTPS + "/".join([HOST_GITHUB, "avrdudes", "avrdude", "releases", "download", "v8.1", "avrdude-v8.1-windows-x64.zip"]),
     "MINGW64":   HTTPS + "/".join([HOST_GITHUB, "niXman", "mingw-builds-binaries", "releases", "download", "14.2.0-rt_v12-rev2", "x86_64-14.2.0-release-win32-seh-msvcrt-rt_v12-rev2.7z"]),
-    "ATTINY":    HTTPS + "/".join([HOST_MCHP_PACK, "Microchip.ATtiny_DFP.3.1.260.atpack"]),
     "WXWIDGETS": HTTPS + "/".join([HOST_GITHUB, "wxWidgets", "wxWidgets", "releases", "download", "v3.2.6", "wxWidgets-3.2.6.7z"])
 }
 
@@ -98,7 +95,7 @@ def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) ->
     """Queries the GitHub Releases API to find the latest asset URL matching regex_pattern."""
     api_url = HTTPS + "/".join([HOST_GH_API, "repos", repo, "releases", "latest"])
     try:
-        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.3'})
+        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/3.0'})
         with urllib.request.urlopen(req, timeout=10) as response:
             data = json.loads(response.read().decode('utf-8'))
             for asset in data.get("assets", []):
@@ -109,26 +106,6 @@ def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) ->
     except Exception as e:
         logger.warning(f"GitHub API lookup failed for {repo} ({e}); using fallback URL.")
     return FALLBACK_URLS[fallback_key]
-
-def get_latest_attiny_pack() -> str:
-    """Scrapes the Microchip packs repository index for the latest ATtiny_DFP .atpack using curl."""
-    index_url = HTTPS + HOST_MCHP_PACK + "/"
-    try:
-        curl_exe = shutil.which("curl.exe") or r"C:\Windows\System32\curl.exe"
-        res = subprocess.run(
-            [curl_exe, "-fsSL", "-A", "Mozilla/5.0", index_url],
-            capture_output=True, text=True, timeout=15
-        )
-        if res.returncode == 0:
-            matches = re.findall(r'Microchip\.ATtiny_DFP\.(\d+\.\d+\.\d+)\.atpack', res.stdout)
-            if matches:
-                latest_ver = sorted(set(matches), key=lambda s: list(map(int, s.split('.'))))[-1]
-                filename = f"Microchip.ATtiny_DFP.{latest_ver}.atpack"
-                logger.info(f"Found latest Microchip ATtiny DFP: {filename}")
-                return index_url + filename
-    except Exception as e:
-        logger.warning(f"Microchip pack lookup failed ({e}); using fallback URL.")
-    return FALLBACK_URLS["ATTINY"]
 
 def download_file(url: str, dest_path: pathlib.Path) -> bool:
     """Downloads a file from url to dest_path, falling back to Windows curl.exe if needed."""
@@ -225,8 +202,6 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
     """
     target_dir = ROOT_DIR / target_folder_name
     archive_name = url.split("/")[-1]
-    if archive_name.endswith(".atpack"):
-        archive_name += ".zip"
 
     installed_versions = get_installed_versions()
     current_version = installed_versions.get(target_folder_name, "")
@@ -260,11 +235,10 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
         shutil.rmtree(temp_extract_dir, onerror=remove_readonly)
 
     logger.info(f"Extracting {archive_name} into '{target_folder_name}'...")
-    z7_cmd = [z7_path, "x", str(archive_path), f"-o{temp_extract_dir}", "-y"]
-    if target_folder_name == "ATtiny_DFP":
-        z7_cmd.insert(2, "-tzip")
-
-    result = subprocess.run(z7_cmd, capture_output=True, text=True)
+    result = subprocess.run(
+        [z7_path, "x", str(archive_path), f"-o{temp_extract_dir}", "-y"],
+        capture_output=True, text=True
+    )
     if result.returncode != 0:
         logger.error(f"7-Zip failed to extract {archive_name}: {result.stderr or result.stdout}")
         archive_path.unlink(missing_ok=True)
@@ -283,6 +257,7 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
     archive_path.unlink(missing_ok=True)
     save_installed_version(target_folder_name, archive_name)
     logger.info(f"Successfully installed '{target_folder_name}' ({archive_name}).")
+
 # ==============================================================================
 # STEP 2B: OPTIONAL WXWIDGETS BUILD FROM SOURCE (STATIC RELEASE)
 # ==============================================================================
@@ -370,7 +345,6 @@ def install_wxwidgets_from_source(z7_path: str, cmake_path: str, force_update: b
 
     save_installed_version("wxWidgets", archive_name)
     logger.info("Successfully built and installed 'wxWidgets'!")
-
 # ==============================================================================
 # STEP 3: CENTRAL CMAKE ENGINE & VS CODE CONFIGURATION
 # ==============================================================================
@@ -580,7 +554,7 @@ def main():
     z7_path = ensure_prerequisites()
 
     # Step 2: Download & extract toolchains into generic directories
-    logger.info("=== STEP 2: Installing Compilers, avrdude & Device Packs ===")
+    logger.info("=== STEP 2: Installing Compilers & avrdude ===")
 
     mingw_url = get_latest_github_asset(
         "niXman/mingw-builds-binaries",
@@ -589,7 +563,12 @@ def main():
     )
     install_toolchain(z7_path, mingw_url, "mingw64", force_update)
 
-    install_toolchain(z7_path, FALLBACK_URLS["AVR_GCC"], "avr-gcc", force_update)
+    avr_url = get_latest_github_asset(
+        "ZakKemble/avr-gcc-build",
+        r"avr-gcc-.*-x64-windows\.zip$",
+        "AVR_GCC"
+    )
+    install_toolchain(z7_path, avr_url, "avr-gcc", force_update)
 
     avrdude_url = get_latest_github_asset(
         "avrdudes/avrdude",
@@ -597,9 +576,6 @@ def main():
         "AVRDUDE"
     )
     install_toolchain(z7_path, avrdude_url, "avrdude", force_update)
-
-    attiny_url = get_latest_attiny_pack()
-    install_toolchain(z7_path, attiny_url, "ATtiny_DFP", force_update)
 
     # Step 2B: Optional wxWidgets build
     if install_wx:
