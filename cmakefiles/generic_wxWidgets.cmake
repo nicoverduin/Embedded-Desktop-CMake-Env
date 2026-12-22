@@ -1,9 +1,9 @@
 #
 # @file     generic_wxWidgets.cmake
-# @brief    Generic wxWidgets CMake (Static Portable Build with Windows Manifest)
+# @brief    Generic wxWidgets CMake (Static Portable Build with Configurable DPI Manifest)
 # @author   Nico Verduin
-# @version  3.4
-# @date     2026-12-21
+# @version  3.5
+# @date     2026-12-22
 #
 
 set(CMAKE_C_COMPILER ${TOP_ROOT_PATH}/mingw64/bin/gcc.exe)
@@ -20,6 +20,12 @@ project(${PROJECT_NAME} C CXX RC)
 
 # Force MinGW windres syntax (overrides default MSVC rc flags under Generic system)
 set(CMAKE_RC_COMPILE_OBJECT "<CMAKE_RC_COMPILER> -O coff <DEFINES> <INCLUDES> <FLAGS> -i <SOURCE> -o <OBJECT>")
+
+# Default DPI awareness mode (2 = Per-Monitor crisp DPI, 0 = legacy OS scaling)
+# Can be overridden in the local project's CMakeLists.txt before include(...)
+if(NOT DEFINED WX_DPI_MODE)
+    set(WX_DPI_MODE 2)
+endif()
 
 # Search for all project header directories
 set(temp_list "")
@@ -61,7 +67,7 @@ file(GLOB_RECURSE PROJECT_SRC CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.asm"
 )
 
-# Generate standard wxWidgets Windows resource file (Common Controls v6 & High-DPI manifest)
+# Generate standard wxWidgets Windows resource file (Common Controls v6 & DPI manifest)
 set(WX_RC_FILE "${CMAKE_CURRENT_BINARY_DIR}/wx_manifest.rc")
 file(WRITE "${WX_RC_FILE}" "#include \"wx/msw/wx.rc\"\n")
 
@@ -73,8 +79,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${WX_SETUP_DIR}
 )
 
-# Required Windows system libraries & static runtime flags for static wxWidgets
-target_compile_definitions(${PROJECT_NAME} PRIVATE __WXMSW__ _UNICODE UNICODE wxUSE_DPI_AWARE_MANIFEST=2)
+# Pass WX_DPI_MODE to both windres (via target_compile_definitions) and the C++ compiler
+target_compile_definitions(${PROJECT_NAME} PRIVATE __WXMSW__ _UNICODE UNICODE wxUSE_DPI_AWARE_MANIFEST=${WX_DPI_MODE})
 target_compile_options(${PROJECT_NAME} PRIVATE -Wall)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE

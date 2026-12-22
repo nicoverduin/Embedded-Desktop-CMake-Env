@@ -437,6 +437,9 @@ def setup_engine_and_vscode(z7_path: str, force_update: bool):
                 "C": "${workspaceFolder}/avr-gcc/bin/avr-gcc.exe",
                 "CXX": "${workspaceFolder}/avr-gcc/bin/avr-g++.exe"
             },
+            "environmentVariables": {
+                "PATH": "${workspaceFolder}\\mingw64\\bin;${workspaceFolder}\\avr-gcc\\bin;${env:PATH}"
+            },
             "cmakeSettings": {
                 "ACTIEF_PLATFORM": "AVR"
             },
