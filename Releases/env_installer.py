@@ -3,8 +3,8 @@
 @file       env_installer.py
 @brief      Installer & updater for the Embedded & Desktop CMake Development Environment
 @author     Nico Verduin
-@version    2.2
-@date       2026-12-21
+@version    2.3
+@date       2026-12-22
 @license    MIT
 """
 
@@ -94,12 +94,11 @@ def save_installed_version(target_folder_name: str, archive_name: str):
     versions = get_installed_versions()
     versions[target_folder_name] = archive_name
     VERSIONS_FILE.write_text(json.dumps(versions, indent=2), encoding='utf-8')
-
 def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) -> str:
     """Queries the GitHub Releases API to find the latest asset URL matching regex_pattern."""
     api_url = HTTPS + "/".join([HOST_GH_API, "repos", repo, "releases", "latest"])
     try:
-        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.2'})
+        req = urllib.request.Request(api_url, headers={'User-Agent': 'DevEnv-Installer/2.3'})
         with urllib.request.urlopen(req, timeout=10) as response:
             data = json.loads(response.read().decode('utf-8'))
             for asset in data.get("assets", []):
@@ -112,13 +111,16 @@ def get_latest_github_asset(repo: str, regex_pattern: str, fallback_key: str) ->
     return FALLBACK_URLS[fallback_key]
 
 def get_latest_attiny_pack() -> str:
-    """Scrapes the Microchip packs repository index for the latest ATtiny_DFP .atpack."""
+    """Scrapes the Microchip packs repository index for the latest ATtiny_DFP .atpack using curl."""
     index_url = HTTPS + HOST_MCHP_PACK + "/"
     try:
-        req = urllib.request.Request(index_url, headers={'User-Agent': 'DevEnv-Installer/2.2'})
-        with urllib.request.urlopen(req, timeout=10) as response:
-            html = response.read().decode('utf-8', errors='ignore')
-            matches = re.findall(r'Microchip\.ATtiny_DFP\.(\d+\.\d+\.\d+)\.atpack', html)
+        curl_exe = shutil.which("curl.exe") or r"C:\Windows\System32\curl.exe"
+        res = subprocess.run(
+            [curl_exe, "-fsSL", "-A", "Mozilla/5.0", index_url],
+            capture_output=True, text=True, timeout=15
+        )
+        if res.returncode == 0:
+            matches = re.findall(r'Microchip\.ATtiny_DFP\.(\d+\.\d+\.\d+)\.atpack', res.stdout)
             if matches:
                 latest_ver = sorted(set(matches), key=lambda s: list(map(int, s.split('.'))))[-1]
                 filename = f"Microchip.ATtiny_DFP.{latest_ver}.atpack"
@@ -129,18 +131,32 @@ def get_latest_attiny_pack() -> str:
     return FALLBACK_URLS["ATTINY"]
 
 def download_file(url: str, dest_path: pathlib.Path) -> bool:
-    """Downloads a file from url to dest_path and logs file size."""
+    """Downloads a file from url to dest_path, falling back to Windows curl.exe if needed."""
     logger.info(f"Downloading: {url}")
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': '*/*'
+    }
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'DevEnv-Installer/2.2'})
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=60) as response, open(dest_path, 'wb') as out_file:
             shutil.copyfileobj(response, out_file)
-        size_mb = dest_path.stat().st_size / (1024 * 1024)
-        logger.info(f"Saved: {dest_path.name} ({size_mb:.1f} MB)")
-        return True
     except Exception as e:
-        logger.error(f"Download failed for {url}: {e}")
+        logger.warning(f"urllib download failed ({e}); retrying with Windows curl.exe...")
+        curl_exe = shutil.which("curl.exe") or r"C:\Windows\System32\curl.exe"
+        res = subprocess.run([curl_exe, "-fSL", "--retry", "3", "-A", headers['User-Agent'], url, "-o", str(dest_path)])
+        if res.returncode != 0 or not dest_path.exists():
+            logger.error(f"Download failed for {url}")
+            return False
+
+    size_mb = dest_path.stat().st_size / (1024 * 1024)
+    if size_mb < 0.05:
+        logger.error(f"Downloaded file {dest_path.name} is too small ({size_mb:.2f} MB), likely an error page.")
+        dest_path.unlink(missing_ok=True)
         return False
+
+    logger.info(f"Saved: {dest_path.name} ({size_mb:.1f} MB)")
+    return True
 
 def find_executable(exe_name: str, key: str) -> str:
     """Locates an executable in system PATH first, then checks known default directories."""
@@ -244,12 +260,15 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
         shutil.rmtree(temp_extract_dir, onerror=remove_readonly)
 
     logger.info(f"Extracting {archive_name} into '{target_folder_name}'...")
-    subprocess.run(
-        [z7_path, "x", str(archive_path), f"-o{temp_extract_dir}", "-y"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
-        check=True
-    )
+    z7_cmd = [z7_path, "x", str(archive_path), f"-o{temp_extract_dir}", "-y"]
+    if target_folder_name == "ATtiny_DFP":
+        z7_cmd.insert(2, "-tzip")
+
+    result = subprocess.run(z7_cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        logger.error(f"7-Zip failed to extract {archive_name}: {result.stderr or result.stdout}")
+        archive_path.unlink(missing_ok=True)
+        return
 
     # Hoist contents if the archive contains a single top-level directory
     extracted_items = list(temp_extract_dir.iterdir())
@@ -264,7 +283,6 @@ def install_toolchain(z7_path: str, url: str, target_folder_name: str, force_upd
     archive_path.unlink(missing_ok=True)
     save_installed_version(target_folder_name, archive_name)
     logger.info(f"Successfully installed '{target_folder_name}' ({archive_name}).")
-
 # ==============================================================================
 # STEP 2B: OPTIONAL WXWIDGETS BUILD FROM SOURCE (STATIC RELEASE)
 # ==============================================================================
@@ -352,6 +370,7 @@ def install_wxwidgets_from_source(z7_path: str, cmake_path: str, force_update: b
 
     save_installed_version("wxWidgets", archive_name)
     logger.info("Successfully built and installed 'wxWidgets'!")
+
 # ==============================================================================
 # STEP 3: CENTRAL CMAKE ENGINE & VS CODE CONFIGURATION
 # ==============================================================================
