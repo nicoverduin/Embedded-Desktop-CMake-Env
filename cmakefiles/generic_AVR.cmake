@@ -24,11 +24,18 @@ if (NOT DEFINED TARGET_CPU)
   
 endif()
 
-add_compile_definitions(F_CPU=3333333UL)
+if(NOT DEFINED F_CPU)
+    set(F_CPU "3333333UL")
+endif()
 
-message(STATUS "TARGET_CPU defined as : " ${TARGET_CPU})
-message(STATUS "COMPORT defined as    : " ${COMPORT})
-message(STATUS "PROGRAMMER defined as : " ${PROGRAMMER})    
+add_compile_definitions(F_CPU=${F_CPU})
+
+message(STATUS "TARGET_CPU defined as : ${TARGET_CPU}")
+message(STATUS "COMPORT defined as    : ${COMPORT}")
+message(STATUS "PROGRAMMER defined as : ${PROGRAMMER}")
+message(STATUS "F_CPU defined as      : ${F_CPU}")
+
+
 
 # Make sure parameters are lower case
 string(TOLOWER ${TARGET_CPU} TARGET_CPU)
