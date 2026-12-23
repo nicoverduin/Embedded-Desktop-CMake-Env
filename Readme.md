@@ -16,7 +16,7 @@ A modular, centralized **CMake development environment** on Windows 10/11 for **
 
 ## 🏗️ Architecture & Folder Structure
 
-The environment uses an *out-of-tree* design. Central toolchains, libraries, and CMake modules reside in the root directory, while your actual projects live outside the tree (or in a separate folder of your choice) and are registered centrally.
+The environment uses an *out-of-tree* design. Central toolchains, libraries, and CMake modules reside in the root directory, while your actual projects live outside the tree (in a separate directory of your choice) and are registered centrally.
 
 ```text
 Embedded-Desktop-CMake-Env/
@@ -38,9 +38,12 @@ Embedded-Desktop-CMake-Env/
 │   └── imgui/                   # Bundled Dear ImGui library
 ├── mingw64/                     # MinGW64 Windows compiler toolchain
 ├── Releases/
-│   ├── DevEnv_Installer.exe     # Compiled installer (source: env_installer.py)
-│   └── Create_Project.exe       # Compiled project generator (source: create_project.py)
-└── wxWidgets/                   # (Optional) Statically compiled wxWidgets library
+│   ├── env_installer.py         # Python source for DevEnv_Installer.exe
+│   └── create_project.py        # Python source for Create_Project.exe
+├── wxWidgets/                   # (Optional) Statically compiled wxWidgets library
+├── CMakeLists.txt               # Root CMake entry point
+├── Create_Project.exe           # Standalone project generator executable
+└── DevEnv_Installer.exe         # Standalone environment installer executable
 ```
 
 ---
@@ -48,7 +51,7 @@ Embedded-Desktop-CMake-Env/
 ## 🚀 Installation & Setup
 
 1. **Clone or download** this repository to a fixed location on your system (e.g., `C:\Dev\Embedded-Desktop-CMake-Env`).
-2. Run **`Releases/DevEnv_Installer.exe`** (or execute `python Releases/env_installer.py`).
+2. Run **`DevEnv_Installer.exe`** from the root directory (or execute `python Releases/env_installer.py`).
 3. Follow the installer prompts:
    * Downloads and configures **MinGW64**, **CMake**, **Ninja**, **ZakKemble avr-gcc**, and **avrdude** into the root directory.
    * **Optional:** Check the option to automatically download and statically build **wxWidgets** from source into `<root>/wxWidgets`.
@@ -62,7 +65,7 @@ Embedded-Desktop-CMake-Env/
 ### Creating a New Project
 You can spin up a new project in two ways:
 * Click **`+ New Project`** on the bottom VS Code status bar.
-* Or manually launch **`Releases/Create_Project.exe`** (or `python Releases/create_project.py`).
+* Or manually launch **`Create_Project.exe`** from the root directory (or run `python Releases/create_project.py`).
 
 Select your desired project template (**Windows Console**, **wxWidgets**, **Dear ImGui**, or **AVR Microcontroller**) and choose any target directory outside the root tree. The project will be scaffolded with the matching `generic_*.cmake` rules and automatically registered in `cmakefiles/projects_active.cmake`.
 
@@ -88,4 +91,3 @@ Added a project manually or changed directory paths?
 ## 📄 License
 
 This project is open-source. See the `LICENSE` file in the repository for more details.
-
