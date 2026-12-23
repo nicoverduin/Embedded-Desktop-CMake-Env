@@ -69,13 +69,32 @@ You can spin up a new project in two ways:
 
 Select your desired project template (**Windows Console**, **wxWidgets**, **Dear ImGui**, or **AVR Microcontroller**) and choose any target directory outside the root tree. The project will be scaffolded with the matching `generic_*.cmake` rules and automatically registered in `cmakefiles/projects_active.cmake`.
 
-### Updating the Environment
-Added a project manually or changed directory paths?
-* Click **`↻ Update Env`** on the bottom VS Code status bar to immediately refresh your CMake configuration and kits.
+### Adding or Managing Existing Projects Manually
+Because projects live out-of-tree, you can easily link existing projects or temporarily disable active ones without moving files:
+
+1. Ensure your existing project folder has its own `CMakeLists.txt` that includes the corresponding template from `cmakefiles/` (e.g., `generic_console.cmake` or `generic_AVR.cmake`).
+2. Open **`cmakefiles/projects_active.cmake`** and add an `add_subdirectory()` entry pointing to your project folder (use forward slashes `/` and specify a unique binary directory):
+   ```cmake
+   add_subdirectory("D:/Projects/MyExistingApp" "\${CMAKE_BINARY_DIR}/MyExistingApp")
+   ```
+3. To temporarily exclude a project from building, simply comment out its line with `#`.
+4. Click **`↻ Update Env`** on the bottom VS Code status bar to reload the active project list.
+
+### Configuring AVR Programmer Settings (`avrdude`)
+AVR targets rely on `cmakefiles/generic_AVR.cmake` to handle compilation, `.hex`/`.eep` generation, and flashing via `avrdude`. Inside your AVR project's `CMakeLists.txt`, you can customize your target MCU, clock frequency, and programmer hardware:
+
+* **Target MCU & Clock Speed:** Set your microcontroller model and CPU frequency (e.g., `atmega328p`, `attiny1614`, `avr128da48` at `16000000UL` or `8000000UL`).
+* **Programmer & Port:** Configure the `avrdude` programmer type and connection port to match your hardware setup:
+  * **USBasp:** `-c usbasp` (no COM port required)
+  * **Serial UPDI (modern ATtiny / AVR-Dx):** `-c serialupdi -P COMx`
+  * **Arduino Bootloader:** `-c arduino -P COMx -b 115200`
+  * **Atmel-ICE / JTAG2UPDI:** `-c atmelice_updi` or `-c jtag2updi -P COMx`
+
+*(Refer to your project's `CMakeLists.txt` and `cmakefiles/generic_AVR.cmake` for the exact variable names used by your template.)*
 
 ### Building & Flashing in VS Code
 1. Select the appropriate **CMake Kit** from the bottom status bar (e.g., *MinGW64* for desktop or *AVR-GCC* for microcontrollers).
-2. Choose your **Build Target** (your project name, or a flash target like `flash_<project_name>` for AVR).
+2. Choose your **Build Target** (your project name, or a flash target such as `flash_<project_name>` for AVR).
 3. Press **F7** (or click **Build**) to compile or flash directly to your microcontroller via `avrdude`.
 
 ---
