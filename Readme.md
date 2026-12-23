@@ -6,7 +6,7 @@ A modular, zero-configuration CMake build system and automated Windows installer
 
 * **Multi-Target Architecture:** Seamlessly switch between 8-bit AVR microcontrollers (`avr-gcc` + `avrdude`) and 64-bit Windows applications (`MinGW-w64`) within a single VS Code workspace.
 * **Out-of-Tree Project Support:** Keep your personal or student projects cleanly separated from the core build engine. Update toolchains or CMake scripts at any time without touching your source code.
-* **One-Click Automated Installer & Updater:** Download `DevEnv_Installer.exe` from the Releases page to automatically fetch the latest **MinGW-w64**, **AVR-GCC**, **avrdude**, **Microchip ATtiny Device Family Packs**, and the latest CMake engine files.
+* **One-Click Automated Installer & Updater:** Download `DevEnv_Installer.exe` from the Releases page to automatically fetch the latest **MinGW-w64**, **AVR-GCC**, **avrdude** and the latest CMake engine files.
 * **Integrated VS Code Status Bar Controls:** Create new projects (**`+ New Project`**) or update your environment (**`↻ Update Env`**) directly from the bottom status bar in Visual Studio Code.
 
 ---
