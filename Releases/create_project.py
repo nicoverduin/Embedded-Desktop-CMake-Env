@@ -242,6 +242,7 @@ def main():
             'set(TARGET_CPU "attiny814")\n'
             'set(COMPORT    "com3")\n'
             'set(PROGRAMMER "serialupdi")\n\n'
+            'set(F_CPU      "3333333UL")\n\n'
         )
 
     cmake_content = CMAKE_TEMPLATE.format(
