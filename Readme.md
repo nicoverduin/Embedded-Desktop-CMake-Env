@@ -1,80 +1,91 @@
-# Unified Embedded & Desktop CMake Development Environment
+# Embedded-Desktop-CMake-Env
 
-A modular, zero-configuration CMake build system and automated Windows installer for **AVR microcontrollers** and **Windows Desktop/Console applications** (C, C++, wxWidgets, and Dear ImGui) in **Visual Studio Code**.
-
-## Features
-
-* **Multi-Target Architecture:** Seamlessly switch between 8-bit AVR microcontrollers (`avr-gcc` + `avrdude`) and 64-bit Windows applications (`MinGW-w64`) within a single VS Code workspace.
-* **Out-of-Tree Project Support:** Keep your personal or student projects cleanly separated from the core build engine. Update toolchains or CMake scripts at any time without touching your source code.
-* **One-Click Automated Installer & Updater:** Download `DevEnv_Installer.exe` from the Releases page to automatically fetch the latest **MinGW-w64**, **AVR-GCC**, **avrdude** and the latest CMake engine files.
-* **Integrated VS Code Status Bar Controls:** Create new projects (**`+ New Project`**) or update your environment (**`↻ Update Env`**) directly from the bottom status bar in Visual Studio Code.
+A modular, centralized **CMake development environment** on Windows 10/11 for **Visual Studio Code**. This project enables you to develop, build, and flash both **Windows Desktop/Console applications** and **AVR microcontroller firmware** from a single, unified setup.
 
 ---
 
-## Directory Structure
+## ✨ Key Features
 
-After running `DevEnv_Installer.exe`, your installation folder will have the following clean layout:
+* **One Unified Environment:** Develop for Windows (MinGW64) and AVR microcontrollers within the exact same VS Code workspace.
+* **Out-of-Tree Project Architecture:** Keep your project source files clean and decoupled from toolchains and CMake configurations via `cmakefiles/projects_active.cmake`.
+* **Modern AVR Toolchain:** Uses **ZakKemble's** modern `avr-gcc` build (featuring built-in support for modern devices without needing separate `ATtiny_DFP` packs) alongside `avrdude`.
+* **Desktop GUI & Graphics:** Out-of-the-box support for Windows Console, **Dear ImGui** (pre-bundled in `libraries/imgui`), and an optional, automated static build of **wxWidgets** directly from source.
+* **Seamless VS Code Integration:** Pre-configured workspace settings, recommended extensions, auto-generated `.vscode/cmake-kits.json`, and convenient status bar shortcuts (`+ New Project` and `↻ Update Env`).
+
+---
+
+## 🏗️ Architecture & Folder Structure
+
+The environment uses an *out-of-tree* design. Central toolchains, libraries, and CMake modules reside in the root directory, while your actual projects live outside the tree (or in a separate folder of your choice) and are registered centrally.
 
 ```text
-<Install_Root>/
-├── .vscode/                  # Auto-generated CMake Kits, Tasks & VS Code settings
-├── ATtiny_DFP/               # Latest Microchip ATtiny Device Family Pack
-├── avr-gcc/                  # AVR 8-bit GNU Toolchain
-├── avrdude/                  # Latest avrdude flashing utility
-├── cmakefiles/               # Generic CMake templates & projects_active.cmake
-├── libraries/                # Shared libraries (e.g., Dear ImGui)
-├── mingw64/                  # Latest 64-bit MinGW-w64 GCC/G++ compiler
-├── CMakeLists.txt            # Root CMake entry point
-├── DevEnv_Installer.exe      # Automated toolchain & engine installer/updater
-└── Create_Project.exe        # External project scaffolding tool
+Embedded-Desktop-CMake-Env/
+├── .vscode/
+│   ├── cmake-kits.json          # Auto-generated CMake Kits
+│   ├── extensions.json          # Recommended VS Code extensions
+│   ├── settings.json            # Workspace & CMake configuration settings
+│   └── tasks.json               # Status bar tasks (+ New Project, ↻ Update Env)
+├── _build/                      # CMake build output directory
+├── avr-gcc/                     # ZakKemble modern AVR-GCC toolchain
+├── avrdude/                     # AVR programming utility
+├── cmakefiles/
+│   ├── generic_AVR.cmake        # Generic CMake template for AVR targets
+│   ├── generic_console.cmake    # Generic CMake template for Windows Console apps
+│   ├── generic_imGui.cmake      # Generic CMake template for Dear ImGui apps
+│   ├── generic_wxWidgets.cmake  # Generic CMake template for wxWidgets apps
+│   └── projects_active.cmake    # Registry of active out-of-tree project paths
+├── libraries/
+│   └── imgui/                   # Bundled Dear ImGui library
+├── mingw64/                     # MinGW64 Windows compiler toolchain
+├── Releases/
+│   ├── DevEnv_Installer.exe     # Compiled installer (source: env_installer.py)
+│   └── Create_Project.exe       # Compiled project generator (source: create_project.py)
+└── wxWidgets/                   # (Optional) Statically compiled wxWidgets library
 ```
 
 ---
 
-## Quick Start Guide
+## 🚀 Installation & Setup
 
-### 1. Prerequisites
-* **Windows 10 / 11 (64-bit)**
-* **Visual Studio Code** with the following extensions installed (VS Code will automatically prompt you to install them when opening the workspace):
-  * **C/C++** (`ms-vscode.cpptools`)
-  * **CMake Tools** (`ms-vscode.cmake-tools`)
-  * **Tasks** (`actboy168.tasks`) — *enables the one-click status bar buttons*
-* *(Optional)* **wxWidgets 3.2+** installed in `C:\Program Files (x86)\wxWidgets` if you plan to build wxWidgets GUI applications.
-
-### 2. Install the Environment
-1. Create an empty installation directory on your drive (e.g., `C:\DevEnv\`).
-2. Go to the **[Releases](https://github.com)** page of this repository and download **`DevEnv_Installer.exe`**.
-3. Place `DevEnv_Installer.exe` inside `C:\DevEnv\` and double-click it.
-4. Choose **`[1] Fresh Install`** to automatically download and configure all compilers, tools, CMake engine files, `Create_Project.exe`, and VS Code settings.
-
-### 3. Create Your First Project
-1. Open the installation folder (`C:\DevEnv`) in **Visual Studio Code**.
-2. Click **`+ New Project`** in the bottom blue status bar (or double-click `Create_Project.exe` in the root folder).
-3. Follow the interactive prompts to choose your project type and external folder location:
-   1. **Console Application (C)**
-   2. **AVR Microcontroller (C)**
-   3. **wxWidgets Desktop GUI (C++)**
-   4. **Dear ImGui OpenGL App (C++)**
-4. The generator automatically creates your project folder (`src/`, `include/`, `CMakeLists.txt`) outside the engine root and registers it in `cmakefiles/projects_active.cmake`.
-
-### 4. Build & Flash in VS Code
-1. In the bottom status bar of VS Code, click the active **CMake Kit** and select either:
-   * **`Windows Desktop & Console (MinGW64)`** for Windows apps.
-   * **`AVR Microcontrollers (avr-gcc)`** for AVR firmware.
-2. Click the **Build Target** selector in the status bar and pick your project (or `FLASH_<ProjectName>` to upload firmware via `avrdude`).
-3. Click **Build** (`F7`).
+1. **Clone or download** this repository to a fixed location on your system (e.g., `C:\Dev\Embedded-Desktop-CMake-Env`).
+2. Run **`Releases/DevEnv_Installer.exe`** (or execute `python Releases/env_installer.py`).
+3. Follow the installer prompts:
+   * Downloads and configures **MinGW64**, **CMake**, **Ninja**, **ZakKemble avr-gcc**, and **avrdude** into the root directory.
+   * **Optional:** Check the option to automatically download and statically build **wxWidgets** from source into `<root>/wxWidgets`.
+   * Generates `.vscode/cmake-kits.json` and configures the VS Code status bar tasks.
+4. Open the root folder in **Visual Studio Code** and click **Install All** when prompted to install the workspace's recommended extensions (defined in `.vscode/extensions.json`).
 
 ---
 
-## Updating Toolchains & CMake Files
+## 🛠️ Usage
 
-To update `MinGW-w64`, `avrdude`, `ATtiny_DFP`, and the central CMake engine files to the latest versions:
-1. Click **`↻ Update Env`** in the bottom status bar of VS Code (or run `DevEnv_Installer.exe` manually).
-2. Select **`[2] Update`**.
-3. Your active project list (`cmakefiles/projects_active.cmake`) and external project folders will remain completely untouched.
+### Creating a New Project
+You can spin up a new project in two ways:
+* Click **`+ New Project`** on the bottom VS Code status bar.
+* Or manually launch **`Releases/Create_Project.exe`** (or `python Releases/create_project.py`).
+
+Select your desired project template (**Windows Console**, **wxWidgets**, **Dear ImGui**, or **AVR Microcontroller**) and choose any target directory outside the root tree. The project will be scaffolded with the matching `generic_*.cmake` rules and automatically registered in `cmakefiles/projects_active.cmake`.
+
+### Updating the Environment
+Added a project manually or changed directory paths?
+* Click **`↻ Update Env`** on the bottom VS Code status bar to immediately refresh your CMake configuration and kits.
+
+### Building & Flashing in VS Code
+1. Select the appropriate **CMake Kit** from the bottom status bar (e.g., *MinGW64* for desktop or *AVR-GCC* for microcontrollers).
+2. Choose your **Build Target** (your project name, or a flash target like `flash_<project_name>` for AVR).
+3. Press **F7** (or click **Build**) to compile or flash directly to your microcontroller via `avrdude`.
 
 ---
 
-## License
+## 📋 Requirements
 
-This project is open-source and licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+* **Operating System:** Windows 10 or Windows 11 (64-bit)
+* **Editor:** Visual Studio Code (recommended extensions are handled via `.vscode/extensions.json`)
+* **Optional (to run the `.py` source scripts directly):** Python 3.10+
+
+---
+
+## 📄 License
+
+This project is open-source. See the `LICENSE` file in the repository for more details.
+
